@@ -1,0 +1,100 @@
+import { randomBytes, scryptSync, timingSafeEqual, createHmac } from "node:crypto";
+import type { Request } from "express";
+import { parse as parseCookieHeader } from "cookie";
+import { SESSION_COOKIE, SESSION_TTL_MS } from "@shared/const";
+
+const SCRYPT_KEYLEN = 64;
+const MIN_SECRET_LENGTH = 64;
+
+/** Application sessions use their own protected secret, never a fallback. */
+function signingSecret(): string {
+  const secret = process.env.APP_SESSION_SECRET;
+  if (!secret || secret.length < MIN_SECRET_LENGTH) {
+    throw new Error(
+      "[Startup] APP_SESSION_SECRET is required and must be at least 64 random characters"
+    );
+  }
+  return secret;
+}
+
+export function hashPassword(password: string): string {
+  const salt = randomBytes(16);
+  const digest = scryptSync(password, salt, SCRYPT_KEYLEN);
+  return `scrypt$${salt.toString("hex")}$${digest.toString("hex")}`;
+}
+
+export function verifyPassword(password: string, stored: string): boolean {
+  const parts = stored.split("$");
+  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+  const salt = Buffer.from(parts[1], "hex");
+  const expected = Buffer.from(parts[2], "hex");
+  const actual = scryptSync(password, salt, expected.length || SCRYPT_KEYLEN);
+  if (actual.length !== expected.length) return false;
+  return timingSafeEqual(actual, expected);
+}
+
+export type SessionPayload = {
+  coachId: number;
+  email: string;
+  /** issued-at, milliseconds */
+  iat: number;
+  /** expires-at, milliseconds */
+  exp: number;
+};
+
+function b64url(input: Buffer | string): string {
+  return Buffer.from(input).toString("base64url");
+}
+
+export function createSessionToken(coach: { id: number; email: string }): string {
+  const now = Date.now();
+  const payload: SessionPayload = {
+    coachId: coach.id,
+    email: coach.email,
+    iat: now,
+    exp: now + SESSION_TTL_MS,
+  };
+  const body = b64url(JSON.stringify(payload));
+  const signature = createHmac("sha256", signingSecret()).update(body).digest("base64url");
+  return `${body}.${signature}`;
+}
+
+export function verifySessionToken(token: string | undefined | null): SessionPayload | null {
+  if (!token) return null;
+  const [body, signature] = token.split(".");
+  if (!body || !signature) return null;
+  const expected = createHmac("sha256", signingSecret()).update(body).digest("base64url");
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as SessionPayload;
+    if (typeof payload.coachId !== "number" || typeof payload.exp !== "number") return null;
+    if (Date.now() > payload.exp) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads the signed session token from the cookie, or the Bearer fallback. */
+export function readSessionToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (header?.startsWith("Bearer ")) {
+    const token = header.slice("Bearer ".length).trim();
+    if (token) return token;
+  }
+  const cookies = parseCookieHeader(req.headers.cookie ?? "");
+  return cookies[SESSION_COOKIE] ?? null;
+}
+
+export function assertSessionSecret(): void {
+  // Fail closed before the listener starts. The platform JWT secret is not
+  // used by this self-managed cookie session and is not a container input.
+  const secret = process.env.APP_SESSION_SECRET;
+  if (!secret || secret.length < MIN_SECRET_LENGTH) {
+    throw new Error(
+      "[Startup] APP_SESSION_SECRET is required and must be at least 64 random characters"
+    );
+  }
+}

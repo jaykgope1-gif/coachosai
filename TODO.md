@@ -1,0 +1,32 @@
+# CoachOS AI (Beta) — outcome checklist
+
+## Original MVP outcomes
+
+- [x] **Dashboard**: a list of 8–10 example clients, each with On track / Needs attention / At risk status, plus an "At-risk clients" alert panel showing who has gone quiet or missed check-ins. Realistic sample data is clearly labelled "Sample data", and no fake testimonials, user numbers or results appear anywhere.
+- [x] **Client Profile**: one page containing goals, workout history, weekly check-in history, a progress chart and a coach notes box.
+- [x] **AI Program Builder**: the coach picks a client, clicks Generate and a real AI model produces a draft; every exercise, set and rep is editable; the coach can save and assign it. AI drafts, the coach has final say.
+- [x] **Check-ins**: an inbox of check-ins with live AI-generated summaries and flags, plus a shareable five-question public form that feeds the inbox.
+- [x] **Login / Sign up**: email + password with a one-click demo account.
+- [x] **Design and responsiveness**: dark navy, white text, electric lime, soft grey, Inter, rounded cards and responsive laptop/phone layouts; header reads "CoachOS AI (Beta)".
+- [x] **Scope discipline**: no payments, billing, nutrition, messaging, native apps, video, integrations, admin panels, teams or extra settings pages.
+- [x] **No dead buttons and no placeholder text**: controls perform their intended action and there is no lorem ipsum.
+
+## Hardening outcomes
+
+- [x] **P0 rate limits**: all program-generation, check-in-summary/regeneration, demo-login, login, public-form-read and public-form-submit paths are limited by coach/IP or token/IP, with a friendly `TOO_MANY_REQUESTS` message; the demo is capped at 20 entries/IP/day. Limiter is single-container in-memory and is not yet distributed.
+- [x] **P0 public form safety**: answer text is capped at 500 characters; the form has a blank honeypot field and requires consent with the line "Your coach will see these answers."; token/IP submission limits are enforced.
+- [x] **P0 invite/auth hardening**: sign-up requires `COACHOS_INVITE_CODE`; cookie flags remain `httpOnly`, `Secure`, `SameSite=None`; password comparison is constant-time; login attempts are throttled; the server refuses to start without a 32+ character session secret. The protected secret card was cancelled, so production remains blocked until configured.
+- [x] **P0 untrusted AI input**: check-in free text is delimited as untrusted data, prompts instruct the model to ignore embedded commands, output is validated, and the UI renders summaries as text.
+- [x] **P0 coach-review warning**: Program Builder visibly says, "AI draft for coach review. Check injuries and contraindications before assigning."
+- [x] **P1 real-coach testing**: Dashboard Add client, Profile Edit client, and confirmed Start fresh remove sample rows; new clients are coach-scoped and keep a public check-in token.
+- [x] **P1 assigned links**: assigning a program creates an unguessable read-only `/program/:token` page with copy-link and print actions; the link exposes only assigned program content.
+- [x] **P1 relative sample dates**: seeded dates are derived from current time via `daysAgo`, keeping statuses realistic on each reseed.
+- [x] **P1 feedback**: AppShell includes a pre-filled email feedback link without adding a screen.
+- [x] **P2 cleanup**: unused AWS SDK, animation/theme/carousel/calendar/OTP/command/drawer dependencies and their unused starter wrappers were removed; dead OAuth files and the stray backup were already absent.
+- [x] **P2 tests/build**: `pnpm check`, `pnpm test` (5 tests), and `pnpm build` pass. Tests cover status derivation, password/login-token behavior, rate limiting and AI output validation.
+
+## Remaining delivery blockers / honest limits
+
+- [ ] **Production live URL**: publication confirmation is pending from the earlier publish card, and production now also requires a protected session secret. The current verified URL is the Cloud Preview, not a confirmed published deployment.
+- [ ] **Cost in dollars**: the platform model route did not return usable pricing metadata in the available environment, so only call caps can be stated honestly (up to 1,560 AI calls per coach per 30-day worst-case cap across program + summary limits; typical use should be far lower).
+- [ ] **Distributed abuse controls**: move limiter state to a shared store before deploying multiple app instances.

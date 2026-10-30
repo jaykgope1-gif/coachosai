@@ -1,0 +1,161 @@
+/**
+ * Domain types shared by the server and the browser bundle.
+ * Keep this file free of runtime dependencies: it is imported from both sides.
+ */
+
+export type ClientStatus = "on_track" | "needs_attention" | "at_risk";
+
+export type ExperienceLevel = "Beginner" | "Intermediate" | "Advanced";
+
+export type CheckInFlag = "ok" | "attention";
+
+export type ProgramStatus = "draft" | "assigned";
+
+/** The five questions on the client-facing check-in form. */
+export type CheckInAnswers = {
+  /** 1 (drained) – 5 (great) */
+  energy: number;
+  /** Sessions actually completed this week. */
+  sessionsCompleted: number;
+  /** 1 (poor) – 5 (excellent) */
+  sleep: number;
+  /** Free text; "None" when nothing is bothering them. */
+  pain: string;
+  /** Free text; what they want help with next week. */
+  helpRequest: string;
+};
+
+export type CheckInSummary = {
+  summary: string;
+  flag: CheckInFlag;
+  flagReason: string;
+};
+
+/**
+ * A check-in whose AI summary has not been produced yet (the model was
+ * unavailable when the client submitted) is stored with an empty summary,
+ * flagged so the coach sees it, and can be retried from the inbox.
+ */
+export const SUMMARY_PENDING_REASON = "AI summary pending: read the raw answers or retry the summary";
+
+export function isSummaryPending(summary: string): boolean {
+  return summary.trim().length === 0;
+}
+
+export type ProgramExercise = {
+  /** Stable id so React keys survive edits. */
+  id: string;
+  name: string;
+  sets: number;
+  reps: string;
+  notes: string;
+};
+
+export type ProgramDay = {
+  id: string;
+  day: string;
+  focus: string;
+  exercises: ProgramExercise[];
+};
+
+export type ProgramDraft = {
+  title: string;
+  summary: string;
+  days: ProgramDay[];
+  coachNotes: string;
+};
+
+export type ProgressPoint = {
+  label: string;
+  weightKg: number;
+  liftKg: number;
+};
+
+export type ClientSummary = {
+  id: number;
+  name: string;
+  email: string | null;
+  goal: string;
+  experienceLevel: string;
+  daysPerWeek: number;
+  status: ClientStatus;
+  statusReason: string;
+  focusLift: string;
+  currentWeightKg: number;
+  lastCheckInAt: string | null;
+  daysSinceCheckIn: number | null;
+  weeklyAdherence: number;
+  missedCheckIns: number;
+  unreadCheckIns: number;
+  /** Flag on the newest check-in — drives the dashboard alert panel. */
+  lastCheckInFlag: CheckInFlag | null;
+  isSample: boolean;
+};
+
+export type ClientDetail = ClientSummary & {
+  equipment: string;
+  injuriesNotes: string;
+  startWeightKg: number;
+  sessionsPlanned: number;
+  sessionsCompleted: number;
+  startedOn: string;
+  checkInToken: string;
+  progress: ProgressPoint[];
+  sessions: {
+    id: number;
+    performedAt: string;
+    name: string;
+    focus: string;
+    volumeKg: number;
+    status: "completed" | "missed";
+  }[];
+  checkIns: CheckInRecord[];
+  notes: string;
+  notesUpdatedAt: string | null;
+  assignedProgram: SavedProgram | null;
+  latestDraft: SavedProgram | null;
+  isSample: boolean;
+};
+
+export type CheckInRecord = {
+  id: number;
+  clientId: number;
+  clientName: string;
+  submittedAt: string;
+  answers: CheckInAnswers;
+  summary: string;
+  /** True when the AI summary still has to be generated (see isSummaryPending). */
+  summaryPending: boolean;
+  flag: CheckInFlag;
+  flagReason: string;
+  source: "sample" | "form";
+  isRead: boolean;
+};
+
+export type SavedProgram = {
+  id: number;
+  clientId: number;
+  clientName: string;
+  title: string;
+  summary: string;
+  coachNotes: string;
+  days: ProgramDay[];
+  status: ProgramStatus;
+  createdAt: string;
+  updatedAt: string;
+  shareToken: string | null;
+};
+
+export const STATUS_LABEL: Record<ClientStatus, string> = {
+  on_track: "On track",
+  needs_attention: "Needs attention",
+  at_risk: "At risk",
+};
+
+export const CHECK_IN_QUESTIONS = [
+  { key: "energy", label: "How was your energy this week?", hint: "1 = drained, 5 = great" },
+  { key: "sessionsCompleted", label: "How many sessions did you complete?", hint: "Just the number" },
+  { key: "sleep", label: "How well did you sleep?", hint: "1 = poorly, 5 = excellent" },
+  { key: "pain", label: "Any pain, niggles or injuries?", hint: "\"None\" is a fine answer" },
+  { key: "helpRequest", label: "What's one thing you want help with next week?", hint: "One line is plenty" },
+] as const;

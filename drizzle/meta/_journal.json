@@ -1,0 +1,41 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1791310835579,
+      "tag": "0000_coachos_initial",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1791312221928,
+      "tag": "0001_hardening_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1791320338626,
+      "tag": "0002_beta_invites",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1791615274839,
+      "tag": "0003_tired_proudstar",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1792345580711,
+      "tag": "0004_magenta_talkback",
+      "breakpoints": true
+    }
+  ]
+}

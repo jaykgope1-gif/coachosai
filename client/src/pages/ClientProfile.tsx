@@ -1,0 +1,450 @@
+import { ProgressChart } from "@/components/coach/ProgressChart";
+import { StatusPill } from "@/components/coach/StatusPill";
+import { flagLabel, relativeDays, shortDate } from "@/lib/format";
+import { trpc } from "@/lib/trpc";
+import { cn } from "@/lib/utils";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  ClipboardList,
+  Dumbbell,
+  Link2,
+  NotebookPen,
+  Pencil,
+  Target,
+  Wand2,
+  XCircle,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Link, useLocation } from "wouter";
+
+function Card({
+  title,
+  icon: Icon,
+  action,
+  children,
+}: {
+  title: string;
+  icon: React.ElementType;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="card-surface animate-rise overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3">
+        <div className="flex items-center gap-2">
+          <Icon className="h-4 w-4 text-soft" />
+          <h2 className="text-sm font-semibold">{title}</h2>
+        </div>
+        {action}
+      </div>
+      <div className="border-t border-border">{children}</div>
+    </section>
+  );
+}
+
+export default function ClientProfile({ clientId }: { clientId: number }) {
+  const [, navigate] = useLocation();
+  const utils = trpc.useUtils();
+  const detailQuery = trpc.clients.detail.useQuery(
+    { clientId },
+    { enabled: Number.isFinite(clientId) }
+  );
+  const [notes, setNotes] = useState("");
+  const [notesDirty, setNotesDirty] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editForm, setEditForm] = useState({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
+
+  useEffect(() => {
+    if (detailQuery.data && !notesDirty) {
+      setNotes(detailQuery.data.notes);
+      setEditForm({ name: detailQuery.data.name, email: detailQuery.data.email ?? "", goal: detailQuery.data.goal, experienceLevel: detailQuery.data.experienceLevel, daysPerWeek: detailQuery.data.daysPerWeek, equipment: detailQuery.data.equipment, injuriesNotes: detailQuery.data.injuriesNotes });
+    }
+  }, [detailQuery.data, notesDirty]);
+
+  const updateClient = trpc.clients.update.useMutation({
+    onSuccess: () => { setEditing(false); detailQuery.refetch(); toast.success("Client details updated."); },
+    onError: error => toast.error(error.message),
+  });
+
+  const saveNotes = trpc.clients.saveNotes.useMutation({
+    onSuccess: () => {
+      setNotesDirty(false);
+      utils.clients.detail.invalidate({ clientId });
+      toast.success("Coach notes saved.");
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const rotateCheckInLink = trpc.clients.rotateCheckInLink.useMutation({
+    onSuccess: () => {
+      detailQuery.refetch();
+      toast.success("Old check-in link revoked and a new link created.");
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const revokeProgramShare = trpc.programs.revokeShare.useMutation({
+    onSuccess: () => {
+      detailQuery.refetch();
+      toast.success("The read-only program link was revoked.");
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  if (detailQuery.isLoading) {
+    return (
+      <div className="space-y-4">
+        <div className="shimmer h-32 rounded-2xl" />
+        <div className="shimmer h-80 rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (detailQuery.error || !detailQuery.data) {
+    return (
+      <div className="card-surface p-6">
+        <h1 className="text-base font-semibold">Client not found</h1>
+        <p className="mt-1 text-sm text-soft">
+          {detailQuery.error?.message ?? "That client is not on your roster."}
+        </p>
+        <button
+          type="button"
+          onClick={() => navigate("/dashboard")}
+          className="mt-4 rounded-xl bg-lime px-4 py-2 text-sm font-semibold text-lime-foreground"
+        >
+          Back to the roster
+        </button>
+      </div>
+    );
+  }
+
+  const client = detailQuery.data;
+  const checkInLink = `${window.location.origin}/check-in/${client.checkInToken}`;
+
+  const copyCheckInLink = async () => {
+    try {
+      await navigator.clipboard.writeText(checkInLink);
+      toast.success("Check-in link copied.");
+    } catch {
+      toast.error("Could not copy automatically — select the link and copy it.");
+    }
+  };
+  const assignedLink = client.assignedProgram?.shareToken ? `${window.location.origin}/program/${client.assignedProgram.shareToken}` : null;
+  const copyAssignedLink = async () => {
+    if (!assignedLink) return;
+    try { await navigator.clipboard.writeText(assignedLink); toast.success("Program link copied."); } catch { toast.error("Could not copy the program link."); }
+  };
+
+  return (
+    <div className="space-y-5">
+      <Link
+        href="/dashboard"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        Roster
+      </Link>
+
+      <header className="card-surface animate-rise p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-xl font-semibold sm:text-2xl">{client.name}</h1>
+              <StatusPill status={client.status} title={client.statusReason} />
+            </div>
+            <p className="mt-1.5 text-sm text-soft">
+              {client.goal} · {client.experienceLevel} · {client.daysPerWeek} sessions/week
+            </p>
+            {client.email && <p className="mt-1 text-xs text-soft">{client.email}</p>}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={copyCheckInLink}
+              className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground"
+            >
+              <Link2 className="h-3.5 w-3.5" />
+              Copy check-in link
+            </button>
+            <button
+              type="button"
+              onClick={() => rotateCheckInLink.mutate({ clientId: client.id })}
+              disabled={rotateCheckInLink.isPending}
+              className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground disabled:opacity-60"
+            >
+              {rotateCheckInLink.isPending ? "Rotating…" : "Revoke old link"}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(`/program-builder/${client.id}`)}
+              className="flex items-center gap-1.5 rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground transition-opacity hover:opacity-90"
+            >
+              <Wand2 className="h-3.5 w-3.5" />
+              Build a program
+            </button>
+            <button type="button" onClick={() => setEditing(value => !value)} className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground">
+              <Pencil className="h-3.5 w-3.5" /> Edit client
+            </button>
+          </div>
+        </div>
+
+        {editing && (
+          <form className="mt-4 border-t border-border pt-4" onSubmit={event => { event.preventDefault(); updateClient.mutate({ clientId: client.id, data: editForm }); }}>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(["name", "email", "goal", "equipment", "injuriesNotes"] as const).map(key => (
+                <label key={key} className={key === "injuriesNotes" ? "sm:col-span-2" : ""}>
+                  <span className="label-caps">{key === "injuriesNotes" ? "Injuries / notes" : key}</span>
+                  <input className="field mt-1.5" value={editForm[key]} onChange={event => setEditForm(current => ({ ...current, [key]: event.target.value }))} />
+                </label>
+              ))}
+              <label><span className="label-caps">Experience</span><select className="field mt-1.5" value={editForm.experienceLevel} onChange={event => setEditForm(current => ({ ...current, experienceLevel: event.target.value }))}>{["Beginner", "Intermediate", "Advanced"].map(level => <option key={level}>{level}</option>)}</select></label>
+              <label><span className="label-caps">Days / week</span><select className="field mt-1.5" value={editForm.daysPerWeek} onChange={event => setEditForm(current => ({ ...current, daysPerWeek: Number(event.target.value) }))}>{[1, 2, 3, 4, 5, 6, 7].map(days => <option key={days} value={days}>{days}</option>)}</select></label>
+            </div>
+            <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setEditing(false)} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">Cancel</button><button type="submit" disabled={updateClient.isPending} className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground">{updateClient.isPending ? "Saving…" : "Save client"}</button></div>
+          </form>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 sm:grid-cols-4">
+          {[
+            { label: "Adherence", value: `${client.weeklyAdherence}%` },
+            { label: "Sessions done", value: `${client.sessionsCompleted}/${client.sessionsPlanned}` },
+            { label: "Last check-in", value: relativeDays(client.lastCheckInAt) },
+            {
+              label: client.focusLift,
+              value: `${client.currentWeightKg} kg`,
+            },
+          ].map(stat => (
+            <div key={stat.label}>
+              <div className="label-caps truncate">{stat.label}</div>
+              <div className="tnum mt-1 text-base font-semibold">{stat.value}</div>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 rounded-xl bg-white/4 px-3 py-2 text-xs text-soft">
+          <span className="font-semibold text-foreground">Status:</span> {client.statusReason}
+        </p>
+      </header>
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        <div className="space-y-5 lg:col-span-2">
+          <Card
+            title="Progress"
+            icon={Target}
+            action={
+              <span className="text-xs text-soft">
+                Body weight and {client.focusLift}, last {client.progress.length} weeks
+              </span>
+            }
+          >
+            <div className="px-4 py-4">
+              <ProgressChart points={client.progress} focusLift={client.focusLift} />
+            </div>
+          </Card>
+
+          <Card
+            title="Workout history"
+            icon={Dumbbell}
+            action={<span className="text-xs text-soft">Last 12 logged sessions</span>}
+          >
+            {client.sessions.length === 0 ? (
+              <p className="px-4 py-5 text-sm text-soft">No sessions logged yet.</p>
+            ) : (
+              <ul>
+                {client.sessions.map(session => (
+                  <li
+                    key={session.id}
+                    className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0"
+                  >
+                    {session.status === "completed" ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-lime" />
+                    ) : (
+                      <XCircle className="h-4 w-4 shrink-0 text-danger" />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{session.name}</div>
+                      <div className="truncate text-xs text-soft">{session.focus}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="tnum text-sm font-semibold">
+                        {session.volumeKg.toLocaleString()} kg
+                      </div>
+                      <div className="text-[11px] text-soft">
+                        {shortDate(session.performedAt)}
+                        {session.status === "missed" ? " · missed" : ""}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card
+            title="Check-in history"
+            icon={ClipboardList}
+            action={<span className="text-xs text-soft">{client.checkIns.length} submissions</span>}
+          >
+            {client.checkIns.length === 0 ? (
+              <p className="px-4 py-5 text-sm text-soft">No check-ins yet.</p>
+            ) : (
+              <ul>
+                {client.checkIns.map(checkIn => (
+                  <li key={checkIn.id} className="border-b border-border px-4 py-3.5 last:border-b-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium">
+                        {shortDate(checkIn.submittedAt)}
+                      </span>
+                      <span className="text-xs text-soft">
+                        {relativeDays(checkIn.submittedAt)}
+                      </span>
+                      {checkIn.summaryPending ? (
+                        <span className="rounded-full bg-warn/12 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                          Summary pending
+                        </span>
+                      ) : checkIn.flag === "attention" ? (
+                        <span className="rounded-full bg-warn/12 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                          {flagLabel(checkIn.flag)}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-lime-soft px-2 py-0.5 text-[11px] font-semibold text-lime">
+                          {flagLabel(checkIn.flag)}
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-2 text-sm leading-relaxed whitespace-pre-line text-soft-light">
+                      {checkIn.summaryPending
+                        ? "AI summary pending. Open Check-ins to read the answers or retry the summary."
+                        : checkIn.summary}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          {client.assignedProgram && (
+            <Card
+              title="Assigned program"
+              icon={Wand2}
+              action={
+                <span className="text-xs text-soft">
+                  Updated {relativeDays(client.assignedProgram.updatedAt)}
+                </span>
+              }
+            >
+              <div className="px-4 py-4">
+                <h3 className="text-sm font-semibold">{client.assignedProgram.title}</h3>
+                {client.assignedProgram.summary && (
+                  <p className="mt-1 text-sm text-soft">{client.assignedProgram.summary}</p>
+                )}
+                {assignedLink && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={copyAssignedLink} className="rounded-xl border border-lime/40 bg-lime-soft px-3 py-2 text-xs font-semibold text-lime">Copy client link</button>
+                    <a href={assignedLink} target="_blank" rel="noreferrer" className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft hover:text-foreground">Open read-only page</a>
+                    <button type="button" onClick={() => revokeProgramShare.mutate({ programId: client.assignedProgram!.id })} disabled={revokeProgramShare.isPending} className="rounded-xl border border-danger/40 px-3 py-2 text-xs font-semibold text-danger disabled:opacity-60">{revokeProgramShare.isPending ? "Revoking…" : "Revoke link"}</button>
+                  </div>
+                )}
+                <div className="mt-3 space-y-2">
+                  {client.assignedProgram.days.map(day => (
+                    <details
+                      key={day.id}
+                      className="rounded-xl border border-border bg-white/3 px-3 py-2.5"
+                    >
+                      <summary className="cursor-pointer text-sm font-medium">
+                        {day.day} — {day.focus}
+                        <span className="ml-2 text-xs font-normal text-soft">
+                          {day.exercises.length} exercises
+                        </span>
+                      </summary>
+                      <ul className="mt-2.5 space-y-1.5">
+                        {day.exercises.map(exercise => (
+                          <li key={exercise.id} className="flex items-baseline gap-2 text-xs">
+                            <span className="flex-1 truncate text-soft-light">
+                              {exercise.name}
+                            </span>
+                            <span className="tnum shrink-0 font-semibold">
+                              {exercise.sets} × {exercise.reps}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ))}
+                </div>
+              </div>
+            </Card>
+          )}
+        </div>
+
+        <div className="space-y-5">
+          <Card title="Goals and training brief" icon={Target}>
+            <dl className="divide-y divide-border">
+              {[
+                { term: "Goal", detail: client.goal },
+                { term: "Experience", detail: client.experienceLevel },
+                { term: "Sessions per week", detail: `${client.daysPerWeek}` },
+                { term: "Equipment", detail: client.equipment },
+                { term: "Tracking", detail: `${client.focusLift} and body weight` },
+                {
+                  term: "Body weight",
+                  detail: `${client.startWeightKg} kg → ${client.currentWeightKg} kg`,
+                },
+                { term: "Injuries / notes", detail: client.injuriesNotes || "None reported" },
+              ].map(row => (
+                <div key={row.term} className="px-4 py-3">
+                  <dt className="label-caps">{row.term}</dt>
+                  <dd className="mt-1 text-sm text-soft-light">{row.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </Card>
+
+          <Card
+            title="Coach notes"
+            icon={NotebookPen}
+            action={
+              <span className="text-xs text-soft">
+                {client.notesUpdatedAt
+                  ? `Saved ${relativeDays(client.notesUpdatedAt)}`
+                  : "Not saved yet"}
+              </span>
+            }
+          >
+            <div className="px-4 py-4">
+              <textarea
+                value={notes}
+                onChange={event => {
+                  setNotes(event.target.value);
+                  setNotesDirty(true);
+                }}
+                rows={7}
+                placeholder="What should you remember about this client before the next call?"
+                className="field resize-y leading-relaxed"
+              />
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <span
+                  className={cn(
+                    "text-xs",
+                    notesDirty ? "text-warn" : "text-soft"
+                  )}
+                >
+                  {notesDirty ? "Unsaved changes" : "Up to date"}
+                </span>
+                <button
+                  type="button"
+                  disabled={!notesDirty || saveNotes.isPending}
+                  onClick={() => saveNotes.mutate({ clientId: client.id, body: notes })}
+                  className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                >
+                  {saveNotes.isPending ? "Saving…" : "Save notes"}
+                </button>
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

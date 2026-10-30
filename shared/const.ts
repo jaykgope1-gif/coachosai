@@ -1,0 +1,18 @@
+// CoachOS AI uses a self-managed email + password login (explicitly requested in
+// the brief), so the session cookie is application-owned rather than the
+// platform's OAuth session cookie.
+export const SESSION_COOKIE = "coachos_session";
+export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+export const UNAUTHED_ERR_MSG = "Please log in (10001)";
+export const MIN_PASSWORD_LENGTH = 8;
+
+/** Every historical roster row carries this label in the UI. */
+export const SAMPLE_DATA_LABEL = "Sample data";
+
+/** Demo account shown on the login screen so beta testers get in with one click. */
+export const DEMO_COACH_EMAIL = "coach@coachos.ai";
+export const DEMO_COACH_NAME = "Jay Mercer";
+export const INVITE_CODE_ENV = "COACHOS_INVITE_CODE";
+export const CHECKIN_HONEYPOT_FIELD = "website";
+export const CHECKIN_CONSENT_TEXT = "Your coach will see these answers.";
+export const APP_VERSION = "1.0.0-beta";

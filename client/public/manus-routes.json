@@ -1,0 +1,14 @@
+{
+  "routes": [
+    { "path": "/", "title": "CoachOS AI (Beta)" },
+    { "path": "/login", "title": "Log in" },
+    { "path": "/dashboard", "title": "Dashboard" },
+    { "path": "/clients/:id", "title": "Client profile" },
+    { "path": "/program-builder", "title": "AI Program Builder" },
+    { "path": "/check-ins", "title": "Check-ins" },
+    { "path": "/admin/invites", "title": "Beta invites" },
+    { "path": "/admin/feedback", "title": "Tester feedback" },
+    { "path": "/check-in/:token", "title": "Client check-in" },
+    { "path": "/program/:token", "title": "Shared program" }
+  ]
+}

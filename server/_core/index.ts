@@ -1,0 +1,113 @@
+import "dotenv/config";
+import express from "express";
+import { createServer } from "http";
+import { createExpressMiddleware } from "@trpc/server/adapters/express";
+import { publicPlatformScript } from "./publicConfig";
+import { appRouter } from "../routers";
+import { createContext } from "./context";
+import { serveStatic, setupVite } from "./vite";
+import { assertSessionSecret, readSessionToken, verifySessionToken } from "./auth";
+import { getCoachById, pingDb } from "../db";
+import { errorMessage, logTrpcError } from "./errorLog";
+import { parseTrustProxy } from "../limits";
+
+async function startServer() {
+  assertSessionSecret();
+  const app = express();
+  const server = createServer(app);
+
+  // Only proxy hops we run ourselves may set the client IP used by rate limits.
+  app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
+  app.disable("x-powered-by");
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (process.env.NODE_ENV === "production") {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
+    next();
+  });
+  app.use(express.json({ limit: "1mb" }));
+  app.use(express.urlencoded({ limit: "1mb", extended: true }));
+
+  app.use("/admin", async (req, res, next) => {
+    const session = verifySessionToken(readSessionToken(req));
+    const coach = session ? await getCoachById(session.coachId) : undefined;
+    if (!coach) {
+      return res.status(401).type("text/plain").send("Authentication required.");
+    }
+    if (!coach.isAdmin) {
+      console.warn(
+        "[Security] Admin page access denied",
+        JSON.stringify({ coachId: coach.id, path: req.path, ip: req.ip ?? "unknown" })
+      );
+      return res.status(403).type("text/plain").send("Admin access required.");
+    }
+    return next();
+  });
+
+  // Uptime monitors watch this: it fails (503) when the database is unreachable.
+  app.get("/api/health", async (_req, res) => {
+    const database = await pingDb();
+    res
+      .status(database ? 200 : 503)
+      .set("Cache-Control", "no-store")
+      .json({ status: database ? "ok" : "error", database: database ? "ok" : "unreachable" });
+  });
+
+  app.get("/api/platform/config.js", (_req, res) => {
+    res
+      .set("Cache-Control", "no-store")
+      .type("application/javascript")
+      .send(publicPlatformScript());
+  });
+
+  app.use(
+    "/api/trpc",
+    createExpressMiddleware({
+      router: appRouter,
+      createContext,
+      onError: logTrpcError,
+    })
+  );
+
+  if (process.env.NODE_ENV === "development") {
+    await setupVite(app, server);
+  } else {
+    serveStatic(app);
+  }
+
+  // Last stop for errors outside tRPC (static files, admin gate, page rendering).
+  app.use((error: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    console.error(
+      "[Error] Unhandled request error",
+      JSON.stringify({ method: req.method, path: req.path, message: errorMessage(error) }),
+      error instanceof Error ? error.stack : ""
+    );
+    if (res.headersSent) return next(error);
+    res.status(500).type("text/plain").send("Something went wrong. Please try again.");
+  });
+
+  const port = Number(process.env.PORT || "3000");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error("Invalid PORT");
+  }
+  server.on("error", error => {
+    console.error("Server failed:", error.message);
+    process.exit(1);
+  });
+  server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
+
+  // Demo data is retained for recovery but is not recreated or exposed in the
+  // public production environment unless explicitly enabled.
+}
+
+process.on("unhandledRejection", reason => {
+  console.error("[Error] Unhandled promise rejection:", reason instanceof Error ? reason.stack : reason);
+});
+
+startServer().catch(error => {
+  console.error(error);
+  process.exit(1);
+});

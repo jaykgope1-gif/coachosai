@@ -1,0 +1,742 @@
+import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { nanoid } from "nanoid";
+import { drizzle } from "drizzle-orm/mysql2";
+import {
+  checkIns,
+  clients,
+  coachNotes,
+  coaches,
+  betaInvites,
+  feedback,
+  programs,
+  workoutSessions,
+  type CheckInRow,
+  type ClientRow,
+  type BetaInviteRow,
+  type Coach,
+  type ProgramRow,
+} from "../drizzle/schema";
+import type {
+  CheckInAnswers,
+  CheckInFlag,
+  CheckInRecord,
+  ClientDetail,
+  ClientStatus,
+  ClientSummary,
+  ProgramDay,
+  ProgramStatus,
+  SavedProgram,
+} from "@shared/coach";
+import { isSummaryPending } from "@shared/coach";
+
+let _db: ReturnType<typeof drizzle> | null = null;
+
+export async function getDb() {
+  if (!_db && process.env.DATABASE_URL) {
+    try {
+      _db = drizzle(process.env.DATABASE_URL);
+    } catch (error) {
+      console.warn("[Database] Failed to connect:", error);
+      _db = null;
+    }
+  }
+  return _db;
+}
+
+/** Health check: true only if the database answers a trivial query in time. */
+export async function pingDb(timeoutMs = 3000): Promise<boolean> {
+  const db = await getDb();
+  if (!db) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Database ping timed out")), timeoutMs);
+    });
+    await Promise.race([db.execute(sql`select 1`), timeout]);
+    return true;
+  } catch (error) {
+    console.error("[Health] Database check failed:", error instanceof Error ? error.message : error);
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function requireDb() {
+  const db = await getDb();
+  if (!db) throw new Error("Database is not available");
+  return db;
+}
+
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+function daysSince(date: Date | null | undefined): number | null {
+  if (!date) return null;
+  return Math.max(0, Math.floor((Date.now() - new Date(date).getTime()) / DAY_MS));
+}
+
+/* ------------------------------------------------------------------ coaches */
+
+export async function getCoachById(id: number): Promise<Coach | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db.select().from(coaches).where(eq(coaches.id, id)).limit(1);
+  return rows[0];
+}
+
+export async function getCoachByEmail(email: string): Promise<Coach | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select()
+    .from(coaches)
+    .where(eq(coaches.email, email.trim().toLowerCase()))
+    .limit(1);
+  return rows[0];
+}
+
+export async function createCoach(input: {
+  email: string;
+  name: string;
+  passwordHash: string;
+  isAdmin?: boolean;
+  isDemo?: boolean;
+}): Promise<Coach> {
+  const db = await requireDb();
+  const [result] = await db
+    .insert(coaches)
+    .values({
+      email: input.email.trim().toLowerCase(),
+      name: input.name.trim(),
+      passwordHash: input.passwordHash,
+      isAdmin: input.isAdmin ?? false,
+      isDemo: input.isDemo ?? false,
+    })
+    .$returningId();
+  const coach = await getCoachById(result.id);
+  if (!coach) throw new Error("Could not create the coach account");
+  return coach;
+}
+
+export async function touchCoachLogin(id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(coaches).set({ lastSignedIn: new Date() }).where(eq(coaches.id, id));
+}
+
+/* ------------------------------------------------------------- beta invites */
+
+export async function consumeBetaInvite(code: string): Promise<BetaInviteRow | undefined> {
+  const db = await requireDb();
+  const normalized = code.trim().toUpperCase();
+  const now = new Date();
+  const result = await db
+    .update(betaInvites)
+    .set({ uses: sql`${betaInvites.uses} + 1`, lastUsedAt: now })
+    .where(
+      and(
+        eq(betaInvites.code, normalized),
+        lt(betaInvites.uses, betaInvites.maxUses),
+        isNull(betaInvites.revokedAt),
+        or(isNull(betaInvites.expiresAt), gt(betaInvites.expiresAt, now))
+      )
+    );
+  if (result[0].affectedRows !== 1) return undefined;
+  const rows = await db.select().from(betaInvites).where(eq(betaInvites.code, normalized)).limit(1);
+  return rows[0];
+}
+
+export async function createBetaInvite(input: {
+  code: string;
+  label: string;
+  maxUses?: number;
+  expiresAt?: Date | null;
+}): Promise<BetaInviteRow> {
+  const db = await requireDb();
+  const code = input.code.trim().toUpperCase();
+  await db.insert(betaInvites).values({
+    code,
+    label: input.label.trim(),
+    maxUses: input.maxUses ?? 1,
+    expiresAt: input.expiresAt ?? null,
+  });
+  const rows = await db.select().from(betaInvites).where(eq(betaInvites.code, code)).limit(1);
+  if (!rows[0]) throw new Error("Could not create beta invite");
+  return rows[0];
+}
+
+export async function listBetaInvites(): Promise<BetaInviteRow[]> {
+  const db = await requireDb();
+  return db.select().from(betaInvites).orderBy(desc(betaInvites.createdAt));
+}
+
+export async function revokeBetaInvite(code: string): Promise<boolean> {
+  const db = await requireDb();
+  const result = await db
+    .update(betaInvites)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(betaInvites.code, code.trim().toUpperCase()), isNull(betaInvites.revokedAt)));
+  return result[0].affectedRows === 1;
+}
+
+export async function createFeedback(input: {
+  coachId: number;
+  page: string;
+  message: string;
+  rating: number | null;
+  device: string;
+}): Promise<number> {
+  const db = await requireDb();
+  const [result] = await db.insert(feedback).values(input).$returningId();
+  return result.id;
+}
+
+export async function listFeedback() {
+  const db = await requireDb();
+  return db
+    .select({
+      id: feedback.id,
+      coachId: feedback.coachId,
+      coachEmail: coaches.email,
+      coachName: coaches.name,
+      page: feedback.page,
+      message: feedback.message,
+      rating: feedback.rating,
+      device: feedback.device,
+      createdAt: feedback.createdAt,
+    })
+    .from(feedback)
+    .innerJoin(coaches, eq(coaches.id, feedback.coachId))
+    .orderBy(desc(feedback.createdAt));
+}
+
+/* ------------------------------------------------------------------ clients */
+
+/**
+ * Client status is derived from real signals (last check-in, consecutive missed
+ * check-ins, adherence) so the dashboard alert panel reflects the roster rather
+ * than a stored label.
+ */
+export function deriveStatus(input: {
+  lastCheckInAt: Date | null;
+  missedCheckIns: number;
+  latestFlag: CheckInFlag | null;
+  sessionsPlanned: number;
+  sessionsCompleted: number;
+}): { status: ClientStatus; reason: string } {
+  const since = daysSince(input.lastCheckInAt);
+  const adherence =
+    input.sessionsPlanned > 0 ? input.sessionsCompleted / input.sessionsPlanned : 1;
+
+  if (since === null) {
+    return { status: "at_risk", reason: "Never submitted a check-in" };
+  }
+  if (since >= 10) {
+    return { status: "at_risk", reason: `Gone quiet — no check-in for ${since} days` };
+  }
+  if (input.missedCheckIns >= 3) {
+    return {
+      status: "at_risk",
+      reason: `Missed ${input.missedCheckIns} weekly check-ins in a row`,
+    };
+  }
+  if (since >= 5) {
+    return { status: "needs_attention", reason: `No check-in for ${since} days` };
+  }
+  if (input.latestFlag === "attention") {
+    return { status: "needs_attention", reason: "Latest check-in was flagged" };
+  }
+  if (adherence < 0.7) {
+    return {
+      status: "needs_attention",
+      reason: `Only ${Math.round(adherence * 100)}% of sessions completed`,
+    };
+  }
+  return { status: "on_track", reason: `Checked in ${since === 0 ? "today" : `${since}d ago`}` };
+}
+
+type ClientAggregates = {
+  lastCheckInAt: Date | null;
+  latestFlag: CheckInFlag | null;
+  /** Sessions the client reported in their most recent check-in. */
+  latestSessionsCompleted: number | null;
+  unread: number;
+};
+
+/**
+ * Weekly sessions done vs planned. Once a client has checked in, their latest
+ * reported sessions count against their current days per week; before that,
+ * the stored roster figures are used. Check-ins never update those stored
+ * figures, so relying on them alone pinned every real client at 0%.
+ */
+export function weeklySessions(
+  row: Pick<ClientRow, "daysPerWeek" | "sessionsPlanned" | "sessionsCompleted">,
+  latestSessionsCompleted: number | null
+): { planned: number; completed: number; adherencePct: number } {
+  const planned = latestSessionsCompleted === null ? row.sessionsPlanned : row.daysPerWeek;
+  const completed = latestSessionsCompleted ?? row.sessionsCompleted;
+  const adherencePct = planned > 0 ? Math.min(100, Math.round((completed / planned) * 100)) : 100;
+  return { planned, completed, adherencePct };
+}
+
+async function loadAggregates(clientIds: number[]): Promise<Map<number, ClientAggregates>> {
+  const map = new Map<number, ClientAggregates>();
+  for (const id of clientIds) {
+    map.set(id, { lastCheckInAt: null, latestFlag: null, latestSessionsCompleted: null, unread: 0 });
+  }
+  if (clientIds.length === 0) return map;
+
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(checkIns)
+    .where(inArray(checkIns.clientId, clientIds))
+    .orderBy(desc(checkIns.submittedAt));
+
+  for (const row of rows) {
+    const entry = map.get(row.clientId);
+    if (!entry) continue;
+    if (!entry.lastCheckInAt) {
+      entry.lastCheckInAt = row.submittedAt;
+      entry.latestFlag = row.flag;
+      const reported = Number(row.answers?.sessionsCompleted);
+      entry.latestSessionsCompleted = Number.isFinite(reported) ? reported : null;
+    }
+    if (!row.isRead) entry.unread += 1;
+  }
+  return map;
+}
+
+function toSummary(row: ClientRow, agg: ClientAggregates): ClientSummary {
+  const sessions = weeklySessions(row, agg.latestSessionsCompleted);
+  const { status, reason } = deriveStatus({
+    lastCheckInAt: agg.lastCheckInAt,
+    missedCheckIns: row.missedCheckIns,
+    latestFlag: agg.latestFlag,
+    sessionsPlanned: sessions.planned,
+    sessionsCompleted: sessions.completed,
+  });
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    goal: row.goal,
+    experienceLevel: row.experienceLevel,
+    daysPerWeek: row.daysPerWeek,
+    status,
+    statusReason: reason,
+    focusLift: row.focusLift,
+    currentWeightKg: row.currentWeightKg,
+    lastCheckInAt: agg.lastCheckInAt ? new Date(agg.lastCheckInAt).toISOString() : null,
+    daysSinceCheckIn: daysSince(agg.lastCheckInAt),
+    weeklyAdherence: sessions.adherencePct,
+    missedCheckIns: row.missedCheckIns,
+    unreadCheckIns: agg.unread,
+    lastCheckInFlag: agg.latestFlag,
+    isSample: row.isSample,
+  };
+}
+
+export async function listClients(coachId: number): Promise<ClientSummary[]> {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(clients)
+    .where(eq(clients.coachId, coachId))
+    .orderBy(clients.name);
+  const aggregates = await loadAggregates(rows.map(r => r.id));
+  return rows.map(row => toSummary(row, aggregates.get(row.id)!));
+}
+
+/** Ownership check shared by every client-scoped procedure. */
+export async function getClientRow(
+  coachId: number,
+  clientId: number
+): Promise<ClientRow | undefined> {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(clients)
+    .where(and(eq(clients.id, clientId), eq(clients.coachId, coachId)))
+    .limit(1);
+  return rows[0];
+}
+
+function toCheckInRecord(row: CheckInRow, clientName: string): CheckInRecord {
+  return {
+    id: row.id,
+    clientId: row.clientId,
+    clientName,
+    submittedAt: new Date(row.submittedAt).toISOString(),
+    answers: row.answers,
+    summary: row.summary,
+    summaryPending: isSummaryPending(row.summary),
+    flag: row.flag,
+    flagReason: row.flagReason,
+    source: row.source,
+    isRead: row.isRead,
+  };
+}
+
+function toSavedProgram(row: ProgramRow, clientName: string): SavedProgram {
+  return {
+    id: row.id,
+    clientId: row.clientId,
+    clientName,
+    title: row.title,
+    summary: row.summary,
+    coachNotes: row.coachNotes,
+    days: row.days,
+    status: row.status,
+    createdAt: new Date(row.createdAt).toISOString(),
+    updatedAt: new Date(row.updatedAt).toISOString(),
+    shareToken: row.shareToken,
+  };
+}
+
+export async function getClientDetail(
+  coachId: number,
+  clientId: number
+): Promise<ClientDetail | null> {
+  const row = await getClientRow(coachId, clientId);
+  if (!row) return null;
+  const db = await requireDb();
+
+  const [checkInRows, sessionRows, noteRows, programRows] = await Promise.all([
+    db
+      .select()
+      .from(checkIns)
+      .where(eq(checkIns.clientId, clientId))
+      .orderBy(desc(checkIns.submittedAt)),
+    db
+      .select()
+      .from(workoutSessions)
+      .where(eq(workoutSessions.clientId, clientId))
+      .orderBy(desc(workoutSessions.performedAt))
+      .limit(12),
+    db.select().from(coachNotes).where(eq(coachNotes.clientId, clientId)).limit(1),
+    db
+      .select()
+      .from(programs)
+      .where(eq(programs.clientId, clientId))
+      .orderBy(desc(programs.updatedAt))
+      .limit(6),
+  ]);
+
+  const aggregates = await loadAggregates([clientId]);
+  const summary = toSummary(row, aggregates.get(clientId)!);
+  const sessions = weeklySessions(row, aggregates.get(clientId)!.latestSessionsCompleted);
+  const assigned = programRows.find(p => p.status === "assigned") ?? null;
+  const draft = programRows.find(p => p.status === "draft") ?? null;
+
+  return {
+    ...summary,
+    equipment: row.equipment,
+    injuriesNotes: row.injuriesNotes,
+    startWeightKg: row.startWeightKg,
+    sessionsPlanned: sessions.planned,
+    sessionsCompleted: sessions.completed,
+    startedOn: new Date(row.startedOn).toISOString(),
+    checkInToken: row.checkInToken,
+    progress: row.progress,
+    sessions: sessionRows.map(s => ({
+      id: s.id,
+      performedAt: new Date(s.performedAt).toISOString(),
+      name: s.name,
+      focus: s.focus,
+      volumeKg: s.volumeKg,
+      status: s.status,
+    })),
+    checkIns: checkInRows.map(c => toCheckInRecord(c, row.name)),
+    notes: noteRows[0]?.body ?? "",
+    notesUpdatedAt: noteRows[0] ? new Date(noteRows[0].updatedAt).toISOString() : null,
+    assignedProgram: assigned ? toSavedProgram(assigned, row.name) : null,
+    latestDraft: draft ? toSavedProgram(draft, row.name) : null,
+    isSample: row.isSample,
+  };
+}
+
+export type ClientInput = {
+  name: string;
+  email: string;
+  goal: string;
+  experienceLevel: string;
+  daysPerWeek: number;
+  equipment: string;
+  injuriesNotes: string;
+};
+
+export async function createClient(coachId: number, input: ClientInput): Promise<number> {
+  const db = await requireDb();
+  const [result] = await db.insert(clients).values({
+    coachId,
+    ...input,
+    email: input.email.trim() || null,
+    focusLift: "Key lift",
+    startWeightKg: 0,
+    currentWeightKg: 0,
+    sessionsPlanned: input.daysPerWeek,
+    sessionsCompleted: 0,
+    missedCheckIns: 0,
+    progress: [],
+    checkInToken: nanoid(24),
+    checkInRevokedAt: null,
+    isSample: false,
+  }).$returningId();
+  await db.insert(coachNotes).values({ clientId: result.id, body: "" });
+  return result.id;
+}
+
+export async function updateClient(coachId: number, clientId: number, input: ClientInput): Promise<void> {
+  const db = await requireDb();
+  await db.update(clients).set({ ...input, email: input.email.trim() || null }).where(and(eq(clients.id, clientId), eq(clients.coachId, coachId)));
+}
+
+export async function rotateCheckInToken(coachId: number, clientId: number): Promise<string | null> {
+  const db = await requireDb();
+  const client = await getClientRow(coachId, clientId);
+  if (!client) return null;
+  const token = nanoid(32);
+  await db
+    .update(clients)
+    .set({ checkInToken: token, checkInRevokedAt: null })
+    .where(and(eq(clients.id, clientId), eq(clients.coachId, coachId)));
+  return token;
+}
+
+export async function deleteSampleClients(coachId: number): Promise<number> {
+  const db = await requireDb();
+  const rows = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.coachId, coachId), eq(clients.isSample, true)));
+  const ids = rows.map(row => row.id);
+  if (ids.length === 0) return 0;
+  await db.delete(checkIns).where(inArray(checkIns.clientId, ids));
+  await db.delete(workoutSessions).where(inArray(workoutSessions.clientId, ids));
+  await db.delete(programs).where(inArray(programs.clientId, ids));
+  await db.delete(coachNotes).where(inArray(coachNotes.clientId, ids));
+  await db.delete(clients).where(inArray(clients.id, ids));
+  return ids.length;
+}
+
+export async function getPublicProgram(shareToken: string) {
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db
+    .select({ program: programs, client: clients })
+    .from(programs)
+    .innerJoin(clients, eq(clients.id, programs.clientId))
+    .innerJoin(coaches, eq(coaches.id, clients.coachId))
+    .where(and(eq(programs.shareToken, shareToken), eq(programs.status, "assigned"), eq(coaches.isDemo, false)))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  return { ...toSavedProgram(row.program, row.client.name), clientGoal: row.client.goal, coachName: await getCoachName(row.client.coachId) };
+}
+
+export async function revokeProgramShare(coachId: number, programId: number): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ id: programs.id })
+    .from(programs)
+    .innerJoin(clients, eq(clients.id, programs.clientId))
+    .where(and(eq(programs.id, programId), eq(clients.coachId, coachId)))
+    .limit(1);
+  if (!rows[0]) return false;
+  const result = await db
+    .update(programs)
+    .set({ shareToken: null, status: "draft" })
+    .where(eq(programs.id, programId));
+  return result[0].affectedRows === 1;
+}
+
+export async function getClientByToken(token: string): Promise<ClientRow | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+  const rows = await db
+    .select({ client: clients })
+    .from(clients)
+    .innerJoin(coaches, eq(coaches.id, clients.coachId))
+    .where(and(eq(clients.checkInToken, token), isNull(clients.checkInRevokedAt), eq(coaches.isDemo, false)))
+    .limit(1);
+  return rows[0]?.client;
+}
+
+export async function getCoachName(coachId: number): Promise<string> {
+  const coach = await getCoachById(coachId);
+  return coach?.name ?? "Your coach";
+}
+
+/* ----------------------------------------------------------------- check-ins */
+
+export async function listCheckIns(
+  coachId: number,
+  clientId?: number
+): Promise<CheckInRecord[]> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ checkIn: checkIns, clientName: clients.name })
+    .from(checkIns)
+    .innerJoin(clients, eq(clients.id, checkIns.clientId))
+    .where(
+      clientId === undefined
+        ? eq(clients.coachId, coachId)
+        : and(eq(clients.coachId, coachId), eq(checkIns.clientId, clientId))
+    )
+    .orderBy(desc(checkIns.submittedAt))
+    .limit(60);
+  return rows.map(r => toCheckInRecord(r.checkIn, r.clientName));
+}
+
+export async function createCheckIn(input: {
+  clientId: number;
+  answers: CheckInAnswers;
+  summary: string;
+  flag: CheckInFlag;
+  flagReason: string;
+  source: "sample" | "form";
+  submittedAt?: Date;
+  isRead?: boolean;
+}): Promise<number> {
+  const db = await requireDb();
+  const [result] = await db
+    .insert(checkIns)
+    .values({
+      clientId: input.clientId,
+      answers: input.answers,
+      summary: input.summary,
+      flag: input.flag,
+      flagReason: input.flagReason,
+      source: input.source,
+      isRead: input.isRead ?? false,
+      ...(input.submittedAt ? { submittedAt: input.submittedAt } : {}),
+    })
+    .$returningId();
+  // A submitted check-in resets the missed streak for that client.
+  await db
+    .update(clients)
+    .set({ missedCheckIns: 0 })
+    .where(eq(clients.id, input.clientId));
+  return result.id;
+}
+
+export async function getCheckInById(
+  coachId: number,
+  checkInId: number
+): Promise<CheckInRecord | null> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ checkIn: checkIns, clientName: clients.name })
+    .from(checkIns)
+    .innerJoin(clients, eq(clients.id, checkIns.clientId))
+    .where(and(eq(checkIns.id, checkInId), eq(clients.coachId, coachId)))
+    .limit(1);
+  const row = rows[0];
+  return row ? toCheckInRecord(row.checkIn, row.clientName) : null;
+}
+
+export async function updateCheckInSummary(
+  checkInId: number,
+  summary: string,
+  flag: CheckInFlag,
+  flagReason: string
+): Promise<void> {
+  const db = await requireDb();
+  await db
+    .update(checkIns)
+    .set({ summary, flag, flagReason })
+    .where(eq(checkIns.id, checkInId));
+}
+
+export async function markCheckInsRead(coachId: number, ids: number[]): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await requireDb();
+  const owned = await db
+    .select({ id: checkIns.id })
+    .from(checkIns)
+    .innerJoin(clients, eq(clients.id, checkIns.clientId))
+    .where(and(eq(clients.coachId, coachId), inArray(checkIns.id, ids)));
+  if (owned.length === 0) return;
+  await db
+    .update(checkIns)
+    .set({ isRead: true })
+    .where(inArray(checkIns.id, owned.map(o => o.id)));
+}
+
+/* ------------------------------------------------------------------- notes */
+
+export async function upsertCoachNotes(
+  clientId: number,
+  body: string
+): Promise<{ body: string; updatedAt: string }> {
+  const db = await requireDb();
+  await db
+    .insert(coachNotes)
+    .values({ clientId, body })
+    .onDuplicateKeyUpdate({ set: { body } });
+  const rows = await db.select().from(coachNotes).where(eq(coachNotes.clientId, clientId)).limit(1);
+  return {
+    body: rows[0]?.body ?? body,
+    updatedAt: (rows[0]?.updatedAt ?? new Date()).toISOString(),
+  };
+}
+
+/* ---------------------------------------------------------------- programs */
+
+export async function saveProgram(input: {
+  clientId: number;
+  title: string;
+  summary: string;
+  coachNotes: string;
+  days: ProgramDay[];
+  status: ProgramStatus;
+}): Promise<SavedProgram> {
+  const db = await requireDb();
+  if (input.status === "assigned") {
+    // Only one program can be assigned to a client at a time.
+    await db
+      .update(programs)
+      .set({ status: "draft" })
+      .where(and(eq(programs.clientId, input.clientId), eq(programs.status, "assigned")));
+  }
+  const [result] = await db
+    .insert(programs)
+    .values({
+      clientId: input.clientId,
+      title: input.title,
+      summary: input.summary,
+      coachNotes: input.coachNotes,
+      days: input.days,
+      status: input.status,
+      shareToken: input.status === "assigned" ? nanoid(32) : null,
+    })
+    .$returningId();
+
+  const rows = await db.select().from(programs).where(eq(programs.id, result.id)).limit(1);
+  const clientRows = await db.select().from(clients).where(eq(clients.id, input.clientId)).limit(1);
+  return toSavedProgram(rows[0], clientRows[0]?.name ?? "Client");
+}
+
+export async function listProgramsForClient(
+  coachId: number,
+  clientId: number
+): Promise<SavedProgram[]> {
+  const client = await getClientRow(coachId, clientId);
+  if (!client) return [];
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(programs)
+    .where(eq(programs.clientId, clientId))
+    .orderBy(desc(programs.updatedAt));
+  return rows.map(r => toSavedProgram(r, client.name));
+}
+
+/* ------------------------------------------------------------------- roster stats */
+
+export async function countClients(coachId: number): Promise<number> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ value: sql<number>`count(*)` })
+    .from(clients)
+    .where(eq(clients.coachId, coachId));
+  return Number(rows[0]?.value ?? 0);
+}

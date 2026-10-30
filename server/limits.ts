@@ -1,0 +1,89 @@
+import type { Request } from "express";
+
+export type LimitKind =
+  | "aiProgram"
+  | "aiSummary"
+  | "demoLogin"
+  | "publicForm"
+  | "publicSubmit"
+  | "login";
+
+type Bucket = { count: number; resetAt: number };
+
+const WINDOW_MS: Record<LimitKind, number> = {
+  aiProgram: 24 * 60 * 60 * 1000,
+  aiSummary: 24 * 60 * 60 * 1000,
+  demoLogin: 24 * 60 * 60 * 1000,
+  publicForm: 60 * 60 * 1000,
+  publicSubmit: 60 * 60 * 1000,
+  login: 15 * 60 * 1000,
+};
+
+const MAX: Record<LimitKind, number> = {
+  aiProgram: 12,
+  aiSummary: 40,
+  demoLogin: 20,
+  publicForm: 60,
+  publicSubmit: 5,
+  login: 10,
+};
+
+const buckets = new Map<string, Bucket>();
+
+/**
+ * Client IP as resolved by Express. `X-Forwarded-For` is only honoured for the
+ * proxy hops configured with `trust proxy` (see `parseTrustProxy`); otherwise a
+ * caller could put any address in the header and get a fresh rate-limit bucket.
+ */
+export function requestIp(req: Request): string {
+  return req.ip || req.socket?.remoteAddress || "unknown";
+}
+
+/**
+ * Parses TRUST_PROXY into an Express `trust proxy` value.
+ * - unset / "" / "false" / "0": trust no proxy (direct connections, local dev)
+ * - a whole number N: trust exactly N proxy hops in front of the app (e.g. "1")
+ * - anything else: passed through as addresses/CIDRs/presets ("loopback", "10.0.0.0/8")
+ * "true" is refused: it trusts every hop, which reopens the spoofing hole.
+ */
+export function parseTrustProxy(value: string | undefined): boolean | number | string {
+  const raw = (value ?? "").trim();
+  if (!raw || raw.toLowerCase() === "false" || raw === "0") return false;
+  if (raw.toLowerCase() === "true") {
+    throw new Error(
+      "[Startup] TRUST_PROXY=true would trust a client-supplied X-Forwarded-For. Set the number of proxy hops (usually 1) instead."
+    );
+  }
+  if (/^\d+$/.test(raw)) return Number(raw);
+  return raw;
+}
+
+export function enforceLimit(kind: LimitKind, ...identifiers: Array<string | number>): void {
+  const now = Date.now();
+  const key = `${kind}:${identifiers.join(":")}`;
+  const current = buckets.get(key);
+  if (!current || current.resetAt <= now) {
+    buckets.set(key, { count: 1, resetAt: now + WINDOW_MS[kind] });
+    return;
+  }
+  if (current.count >= MAX[kind]) {
+    const retryMinutes = Math.max(1, Math.ceil((current.resetAt - now) / 60000));
+    throw new Error(
+      `This beta limit has been reached. Please try again in about ${retryMinutes} minutes.`
+    );
+  }
+  current.count += 1;
+}
+
+export function resetLimitsForTests(): void {
+  buckets.clear();
+}
+
+export const limitDescription = {
+  aiProgram: `${MAX.aiProgram} program drafts per coach/IP per day`,
+  aiSummary: `${MAX.aiSummary} summaries per coach/IP per day`,
+  demoLogin: `${MAX.demoLogin} demo entries per IP per day`,
+  publicForm: `${MAX.publicForm} form reads per token/IP per hour`,
+  publicSubmit: `${MAX.publicSubmit} submissions per token/IP per hour`,
+  login: `${MAX.login} login attempts per IP per 15 minutes`,
+} as const;
