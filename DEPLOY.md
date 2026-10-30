@@ -55,7 +55,9 @@ Set these in App Platform → your app → **Settings → App-Level Environment 
 | `PHOTOS_ENABLED` | Keep `false` until privacy, terms, deletion and photo storage are ready. |
 | `PHOTO_STORAGE`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Only when photos are switched on (private Cloudflare R2 / Backblaze B2 bucket). |
 
-**Not needed:** anything starting with `MANUS_`, and `COACHOS_DEMO_*`.
+**Not needed in production:** anything starting with `MANUS_`; `COACHOS_DEMO_ENABLED` and
+`COACHOS_DEMO_PASSWORD` (old demo account, leave unset); `PHOTO_LOCAL_DIR` (laptop-only photo
+folder, used only with `PHOTO_STORAGE=local`, which production refuses).
 
 ---
 
