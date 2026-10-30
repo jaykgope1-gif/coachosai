@@ -9,6 +9,8 @@ import { serveStatic, setupVite } from "./vite";
 import { assertSessionSecret, readSessionToken, verifySessionToken } from "./auth";
 import { getCoachById, pingDb } from "../db";
 import { errorMessage, logTrpcError } from "./errorLog";
+import { registerPhotoRoutes } from "../photoRoutes";
+import { startPhotoDeletionRetries } from "../photoService";
 import { parseTrustProxy } from "../limits";
 
 async function startServer() {
@@ -56,6 +58,9 @@ async function startServer() {
       .json({ status: database ? "ok" : "error", database: database ? "ok" : "unreachable" });
   });
 
+  // Progress photos: raw image upload and (local storage only) signed file links.
+  registerPhotoRoutes(app);
+
   app.get("/api/platform/config.js", (_req, res) => {
     res
       .set("Cache-Control", "no-store")
@@ -98,6 +103,7 @@ async function startServer() {
     process.exit(1);
   });
   server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
+  startPhotoDeletionRetries();
 
   // Demo data is retained for recovery but is not recreated or exposed in the
   // public production environment unless explicitly enabled.

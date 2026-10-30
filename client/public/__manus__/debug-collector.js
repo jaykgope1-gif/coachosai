@@ -544,6 +544,11 @@
       return originalFetch(input, init);
     }
 
+    // Never record progress photos or their private links (CoachOS privacy rule).
+    if (url.indexOf("/api/photos/") === 0 || url.indexOf("/api/photo-file") === 0) {
+      return originalFetch(input, init);
+    }
+
     // Safely parse headers (avoid breaking if headers format is invalid)
     var requestHeaders = {};
     try {

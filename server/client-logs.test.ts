@@ -53,7 +53,9 @@ describe("client logging link", () => {
     expect(view.firstName).toBe("Sam");
     expect(view.coachName).toBe("Coach Alex");
     expect(view.suggestions).toEqual(["Back squat", "Bench press"]);
-    expect(Object.keys(view).sort()).toEqual(["bodyweights", "coachName", "firstName", "lifts", "suggestions", "today"]);
+    expect(Object.keys(view).sort()).toEqual(["bodyweights", "coachName", "firstName", "lifts", "photos", "suggestions", "today"]);
+    // Only a count about photos, never the photos themselves.
+    expect(Object.keys(view.photos).sort()).toEqual(["count", "enabled", "max"]);
     expect(db.listClientLogs).toHaveBeenCalledWith(5, expect.any(String));
   });
 

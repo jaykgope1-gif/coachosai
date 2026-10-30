@@ -11,6 +11,8 @@ import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { enforceLimit, requestIp } from "./limits";
+import { MAX_PHOTOS_PER_CLIENT, photosEnabled } from "./photos";
+import { listPhotosWithLinks, processPhotoDeletions } from "./photoService";
 import {
   CLIENT_HISTORY_DAYS,
   MAX_ENTRIES_PER_CLIENT_PER_DAY,
@@ -305,7 +307,11 @@ export const appRouter = router({
         return { success: true } as const;
       }),
 
-    startFresh: protectedProcedure.mutation(async ({ ctx }) => ({ removed: await db.deleteSampleClients(ctx.coach.id) })),
+    startFresh: protectedProcedure.mutation(async ({ ctx }) => {
+      const removed = await db.deleteSampleClients(ctx.coach.id);
+      await processPhotoDeletions().catch(() => undefined); // retried later if storage is unavailable
+      return { removed };
+    }),
 
     detail: protectedProcedure
       .input(z.object({ clientId: z.number().int().positive() }))
@@ -585,10 +591,11 @@ export const appRouter = router({
     view: publicProcedure.input(tokenInput).query(async ({ ctx, input }) => {
       limited("publicLogRead", ctx.req, input.token);
       const client = await clientForLogLink(ctx, input.token);
-      const [logs, programExercises, coachName] = await Promise.all([
+      const [logs, programExercises, coachName, photoCount] = await Promise.all([
         db.listClientLogs(client.id, shiftIsoDays(todayIso(), -CLIENT_HISTORY_DAYS)),
         db.getAssignedProgramExercises(client.id),
         db.getCoachName(client.coachId),
+        photosEnabled() ? db.countActivePhotos(client.id) : Promise.resolve(0),
       ]);
       const suggestions = uniqueExercises([
         client.focusLift,
@@ -602,6 +609,8 @@ export const appRouter = router({
         suggestions,
         bodyweights: logs.bodyweights,
         lifts: logs.lifts,
+        /** Clients only ever see how many photos they've sent, never the photos. */
+        photos: { enabled: photosEnabled(), count: photoCount, max: MAX_PHOTOS_PER_CLIENT },
       };
     }),
 
@@ -642,6 +651,33 @@ export const appRouter = router({
         limited("publicLogWrite", ctx.req, input.token);
         const client = await clientForLogLink(ctx, input.token);
         if (!(await db.deleteClientLog(client.id, input.kind, input.id))) throw entryLocked();
+        return { deleted: true } as const;
+      }),
+  }),
+
+  /** Coach-only progress photos. Clients upload through POST /api/photos/upload. */
+  photos: router({
+    list: protectedProcedure
+      .input(z.object({ clientId: z.number().int().positive() }))
+      .query(async ({ ctx, input }) => {
+        if (!(await db.getClientRow(ctx.coach.id, input.clientId))) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
+        }
+        return {
+          enabled: photosEnabled(),
+          maxPerClient: MAX_PHOTOS_PER_CLIENT,
+          photos: await listPhotosWithLinks(ctx.coach.id, input.clientId),
+        };
+      }),
+
+    delete: protectedProcedure
+      .input(z.object({ photoId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        if (!(await db.requestPhotoDeletion(ctx.coach.id, input.photoId))) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That photo is not on your roster." });
+        }
+        // Hidden at once; files are removed now, or on the next retry if storage is unreachable.
+        await processPhotoDeletions().catch(() => undefined);
         return { deleted: true } as const;
       }),
   }),

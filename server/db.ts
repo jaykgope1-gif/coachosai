@@ -11,8 +11,10 @@ import {
   feedback,
   liftLogs,
   programs,
+  progressPhotos,
   workoutSessions,
   type BodyweightLogRow,
+  type ProgressPhotoRow,
   type LiftLogRow,
   type CheckInRow,
   type ClientRow,
@@ -549,6 +551,8 @@ export async function deleteSampleClients(coachId: number): Promise<number> {
   await db.delete(programs).where(inArray(programs.clientId, ids));
   await db.delete(coachNotes).where(inArray(coachNotes.clientId, ids));
   await deleteLogsForClients(ids);
+  // Photo files are removed by processPhotoDeletions (photoService.ts); the rows mark what to remove.
+  await requestPhotoDeletionForClients(ids);
   await db.delete(clients).where(inArray(clients.id, ids));
   return ids.length;
 }
@@ -921,6 +925,90 @@ export async function deleteLogsForClients(clientIds: number[]): Promise<void> {
   const db = await requireDb();
   await db.delete(bodyweightLogs).where(inArray(bodyweightLogs.clientId, clientIds));
   await db.delete(liftLogs).where(inArray(liftLogs.clientId, clientIds));
+}
+
+/* ----------------------------------------------------------- progress photos */
+
+/** Photos still visible to the coach (not waiting for deletion). */
+export async function countActivePhotos(clientId: number): Promise<number> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ value: sql<number>`count(*)` })
+    .from(progressPhotos)
+    .where(and(eq(progressPhotos.clientId, clientId), isNull(progressPhotos.deleteRequestedAt)));
+  return Number(rows[0]?.value ?? 0);
+}
+
+export async function countPhotosUploadedToday(clientId: number): Promise<number> {
+  const db = await requireDb();
+  const startOfDay = new Date(`${todayIso()}T00:00:00`);
+  const rows = await db
+    .select({ value: sql<number>`count(*)` })
+    .from(progressPhotos)
+    .where(and(eq(progressPhotos.clientId, clientId), gte(progressPhotos.uploadedAt, startOfDay)));
+  return Number(rows[0]?.value ?? 0);
+}
+
+export async function insertProgressPhoto(
+  row: Omit<ProgressPhotoRow, "id" | "uploadedAt" | "deleteRequestedAt">
+): Promise<number> {
+  const db = await requireDb();
+  const [result] = await db.insert(progressPhotos).values(row).$returningId();
+  return result.id;
+}
+
+/** A coach's view of one client's photos, newest first. */
+export async function listPhotosForCoach(coachId: number, clientId: number): Promise<ProgressPhotoRow[]> {
+  const client = await getClientRow(coachId, clientId);
+  if (!client) return [];
+  const db = await requireDb();
+  return db
+    .select()
+    .from(progressPhotos)
+    .where(and(eq(progressPhotos.clientId, clientId), isNull(progressPhotos.deleteRequestedAt)))
+    .orderBy(desc(progressPhotos.takenOn), desc(progressPhotos.uploadedAt));
+}
+
+/**
+ * Hides a photo at once and queues its files for removal. Only for a client on
+ * this coach's roster; returns false otherwise.
+ */
+export async function requestPhotoDeletion(coachId: number, photoId: number): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ id: progressPhotos.id })
+    .from(progressPhotos)
+    .innerJoin(clients, eq(clients.id, progressPhotos.clientId))
+    .where(and(eq(progressPhotos.id, photoId), eq(clients.coachId, coachId), isNull(progressPhotos.deleteRequestedAt)))
+    .limit(1);
+  if (!rows[0]) return false;
+  await db.update(progressPhotos).set({ deleteRequestedAt: new Date() }).where(eq(progressPhotos.id, photoId));
+  return true;
+}
+
+/** Queues every photo of these clients for removal (used whenever clients are deleted). */
+export async function requestPhotoDeletionForClients(clientIds: number[]): Promise<void> {
+  if (clientIds.length === 0) return;
+  const db = await requireDb();
+  await db
+    .update(progressPhotos)
+    .set({ deleteRequestedAt: new Date() })
+    .where(and(inArray(progressPhotos.clientId, clientIds), isNull(progressPhotos.deleteRequestedAt)));
+}
+
+export async function listPhotosAwaitingDeletion(limit = 50): Promise<ProgressPhotoRow[]> {
+  const db = await requireDb();
+  return db
+    .select()
+    .from(progressPhotos)
+    .where(sql`${progressPhotos.deleteRequestedAt} is not null`)
+    .limit(limit);
+}
+
+/** Removes the database row once its stored files are gone. */
+export async function removePhotoRow(photoId: number): Promise<void> {
+  const db = await requireDb();
+  await db.delete(progressPhotos).where(eq(progressPhotos.id, photoId));
 }
 
 /* ------------------------------------------------------------------- roster stats */
