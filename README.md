@@ -31,6 +31,11 @@ pnpm dev          # http://localhost:3000
 `pnpm check` typechecks, `pnpm test` runs the tests, `pnpm build` produces the production bundle
 and `pnpm start` runs it (Express serves `dist/public`).
 
+**Hosting:** see [DEPLOY.md](DEPLOY.md) (hosting choice, production settings, backups and a
+test restore) and [FIRST_RUN_CHECKLIST.md](FIRST_RUN_CHECKLIST.md). The Docker image applies
+migrations on start (`node scripts/migrate.mjs`, also `pnpm db:migrate:prod`), and the admin
+helpers are bundled as `node dist/scripts/manage-beta-invites.js` and `node dist/scripts/set-admin.js`.
+
 ## Environment variables
 
 Put these in `.env` locally (never commit it) or in your host's settings in production.

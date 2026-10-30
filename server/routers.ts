@@ -384,6 +384,20 @@ export const appRouter = router({
       };
     }),
 
+    /**
+     * Helps the founder set TRUST_PROXY after deploying: if the address shown
+     * matches their real public address, rate limits see real visitors.
+     */
+    connectionCheck: adminProcedure.query(({ ctx }) => {
+      const forwarded = ctx.req.headers["x-forwarded-for"];
+      const hops = typeof forwarded === "string" && forwarded.trim() ? forwarded.split(",").length : 0;
+      return {
+        addressSeen: requestIp(ctx.req),
+        forwardedHops: hops,
+        trustProxy: process.env.TRUST_PROXY?.trim() || "(empty)",
+      };
+    }),
+
     coaches: router({
       list: adminProcedure.query(() => db.listCoachesForAdmin()),
 

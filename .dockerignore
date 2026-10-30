@@ -4,4 +4,7 @@ dist
 .env
 .env.*
 .manus-logs
-*.manus-starter-*
+.local-photo-storage
+coverage
+*.bak
+*.log

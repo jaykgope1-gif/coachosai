@@ -104,6 +104,33 @@ export default function AdminCoaches() {
           </ul>
         )}
       </section>
+
+      <ConnectionCheck />
     </div>
+  );
+}
+
+/** After deploying: confirms TRUST_PROXY is right by showing the address the app sees. */
+function ConnectionCheck() {
+  const check = trpc.admin.connectionCheck.useQuery();
+  return (
+    <section className="card-surface animate-rise p-5">
+      <h2 className="text-sm font-semibold">Connection check (for TRUST_PROXY)</h2>
+      {check.data ? (
+        <div className="mt-2 space-y-1.5 text-sm text-soft">
+          <p>
+            The app sees you connecting from <strong className="tnum text-foreground">{check.data.addressSeen}</strong> · proxy hops
+            reported: {check.data.forwardedHops} · TRUST_PROXY: {check.data.trustProxy}
+          </p>
+          <p className="text-xs">
+            Once hosted, compare this with your public address (search "what is my IP"). If they match, TRUST_PROXY is right. If
+            it shows a private address such as 10.x, 172.16–31.x or 100.64.x, increase TRUST_PROXY by 1. On your own laptop it
+            shows 127.0.0.1 or ::1, which is expected.
+          </p>
+        </div>
+      ) : (
+        <p className="mt-2 text-sm text-soft">{check.error?.message ?? "Checking…"}</p>
+      )}
+    </section>
   );
 }
