@@ -358,6 +358,32 @@ export const appRouter = router({
     }),
     feedback: adminProcedure.query(() => db.listFeedback()),
 
+    /**
+     * Daily AI requests and tokens for the last 30 days, with a cost estimate
+     * at paid-tier list prices (free-tier use costs nothing). Prices can be set
+     * with AI_PRICE_INPUT_PER_MILLION / AI_PRICE_OUTPUT_PER_MILLION.
+     */
+    aiUsage: adminProcedure.query(async () => {
+      const inputPrice = Number(process.env.AI_PRICE_INPUT_PER_MILLION) || 0.5;
+      const outputPrice = Number(process.env.AI_PRICE_OUTPUT_PER_MILLION) || 3;
+      const rows = await db.listAiUsage(30);
+      return {
+        model: process.env.COACHOS_MODEL || "gemini-3-flash-preview",
+        keyConfigured: Boolean(process.env.GEMINI_API_KEY),
+        inputPricePerMillion: inputPrice,
+        outputPricePerMillion: outputPrice,
+        rows: rows.map(row => ({
+          day: row.day,
+          kind: row.kind,
+          calls: row.calls,
+          failures: row.failures,
+          inputTokens: row.inputTokens,
+          outputTokens: row.outputTokens,
+          estimatedUsd: (row.inputTokens * inputPrice + row.outputTokens * outputPrice) / 1_000_000,
+        })),
+      };
+    }),
+
     coaches: router({
       list: adminProcedure.query(() => db.listCoachesForAdmin()),
 

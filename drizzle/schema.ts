@@ -223,6 +223,24 @@ export const progressPhotos = mysqlTable(
   table => [index("progressPhotos_client_day").on(table.clientId, table.takenOn)]
 );
 
+/**
+ * Daily AI usage totals, one row per day and kind, so the founder can watch
+ * spending. Counts every request sent to the model (retries included).
+ */
+export const aiUsage = mysqlTable(
+  "aiUsage",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    day: dateOnly("day").notNull(),
+    kind: mysqlEnum("kind", ["program", "summary"]).notNull(),
+    calls: int("calls").notNull().default(0),
+    failures: int("failures").notNull().default(0),
+    inputTokens: int("inputTokens").notNull().default(0),
+    outputTokens: int("outputTokens").notNull().default(0),
+  },
+  table => [uniqueIndex("aiUsage_day_kind").on(table.day, table.kind)]
+);
+
 export type Coach = typeof coaches.$inferSelect;
 export type BetaInviteRow = typeof betaInvites.$inferSelect;
 export type ClientRow = typeof clients.$inferSelect;

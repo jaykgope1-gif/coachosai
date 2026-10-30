@@ -1,62 +1,91 @@
 # CoachOS AI (Beta)
 
 An MVP for online and in-person fitness coaches: one place for programs, check-ins and client
-progress, with AI doing the first draft of the boring parts.
+progress, with AI doing the first draft of the boring parts. Every AI output is a draft for the
+coach to review.
 
-## The five screens
+## Screens
 
 | Screen | Path | What it does |
 | --- | --- | --- |
-| Login / Sign up | `/login` | Email + password, plus a one-click demo account. |
-| Dashboard | `/dashboard` | Roster with On track / Needs attention / At risk status and an at-risk alert panel. |
-| Client profile | `/clients/:id` | Goals, progress chart, workout history, check-in history, coach notes. |
-| AI Program Builder | `/program-builder` | Pick a client, press Generate, edit every exercise/set/rep, save or assign. |
-| Check-ins | `/check-ins` | AI-summarised inbox with flags, plus a shareable client check-in form at `/check-in/:token`. |
+| Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. |
+| Dashboard | `/dashboard` | Roster with On track / Needs attention / At risk, first-steps checklist. |
+| Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, photos, delete client. |
+| AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign. |
+| Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried. |
+| Account settings | `/account` | Change password, log out of all devices, delete account. |
+| Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
+| Admin (founder) | `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, password resets, AI usage, tester feedback. |
+| Terms / Privacy / Support | `/terms`, `/privacy`, `/support` | Draft wording for professional review. |
 
-## What is real and what is sample
+## Running it locally
 
-Real: accounts and sessions, the database, program generation, check-in summarisation and
-re-generation, the flagging logic, saving and assigning programs, coach notes, and submissions
-from the public check-in form.
-
-Sample: the nine clients and their histories are seeded example data, labelled **Sample data**
-in the app. Their check-in summaries were produced once by the live AI model and stored, so the
-inbox is populated before the first real submission. No testimonials, user counts or results are
-invented anywhere.
-
-## Running it
+Needs Node.js (LTS), pnpm 10 and a MySQL-compatible database (MySQL 8 or MariaDB).
 
 ```sh
 pnpm install
-pnpm db:push     # generate + apply migrations
-pnpm dev         # http://localhost:3000
+pnpm db:migrate   # apply the database migrations in drizzle/
+pnpm dev          # http://localhost:3000
 ```
 
-`pnpm check` typechecks and `pnpm build` produces the production bundle (Express serves
-`dist/public` in production).
+`pnpm check` typechecks, `pnpm test` runs the tests, `pnpm build` produces the production bundle
+and `pnpm start` runs it (Express serves `dist/public`).
 
-## Demo helpers
+## Environment variables
 
-- `node scripts/reset-demo-data.cjs` — wipes the demo roster so the next demo sign-in re-seeds
-  the sample data from scratch (useful before showing the app to a tester).
-- `pnpm tsx scripts/generate-sample-summaries.ts` — regenerates the stored sample check-in
-  summaries with the live model. Requires the project environment.
+Put these in `.env` locally (never commit it) or in your host's settings in production.
 
-## Model configuration
+### Required
 
-AI calls go to Google's Gemini API (`server/ai.ts`), authenticated with `GEMINI_API_KEY` from
-`.env`. The model defaults to `gemini-3-flash-preview` and can be overridden with the
-`COACHOS_MODEL` environment variable.
-Every call sets an explicit output-token ceiling, because the platform default truncates a
-multi-day program mid-JSON.
+| Name | What it's for |
+| --- | --- |
+| `DATABASE_URL` | MySQL connection, e.g. `mysql://user:password@host:3306/coachos`. |
+| `APP_SESSION_SECRET` | Signs login sessions. At least 64 random characters; the app refuses to start without it. Changing it logs everyone out. |
 
+### Needed for AI features
+
+| Name | What it's for |
+| --- | --- |
+| `GEMINI_API_KEY` | Google Gemini API key (from aistudio.google.com). Without it the app runs, but program drafts and check-in summaries are off (check-ins are still saved as "summary pending"). |
+| `COACHOS_MODEL` | Optional. Gemini model name; default `gemini-3-flash-preview`. |
+| `AI_PRICE_INPUT_PER_MILLION`, `AI_PRICE_OUTPUT_PER_MILLION` | Optional. US$ per million tokens used for the cost estimate on Admin → AI usage (defaults 0.50 and 3.00). |
+
+### Optional
+
+| Name | What it's for |
+| --- | --- |
+| `PORT` | Port to listen on (default 3000). |
+| `NODE_ENV` | `production` when hosted (set by `pnpm start` and the Dockerfile). |
+| `TRUST_PROXY` | Number of proxies in front of the app (usually `1` on a hosting platform). Leave empty locally. Never `true`. |
+| `PHOTOS_ENABLED` | `true` to allow progress-photo uploads. Keep `false` until privacy, terms, deletion and backups are ready. |
+| `PHOTO_STORAGE` | `local` (development folder) or `s3` (required in production if photos are on). |
+| `PHOTO_LOCAL_DIR` | Folder for `PHOTO_STORAGE=local` (default `./.local-photo-storage`). |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Private bucket for photos when `PHOTO_STORAGE=s3` (Cloudflare R2, Backblaze B2 or AWS S3). |
+| `COACHOS_DEMO_ENABLED`, `COACHOS_DEMO_PASSWORD` | Old demo account recovery; leave off. |
+
+Nothing from the Manus platform is needed.
+
+## Admin helpers
+
+- `pnpm beta:invites create --label "Coach name"` — make a single-use invite (also in Admin → Beta invites).
+- `pnpm admin:set --email you@example.com` — make an account the (single) admin.
+- `node scripts/reset-demo-data.cjs` — wipe the old demo roster.
+
+## AI, privacy and cost
+
+AI calls go to Google Gemini (`server/ai.ts`) with an explicit output-token ceiling. Only client
+initials (never names or emails), goals, training details, injury notes, coach instructions and
+check-in answers are sent; photos and training logs never are. Every request is counted per day in
+Admin → AI usage.
 
 ## Beta hardening
 
-- AI generation is capped at 12 program drafts per coach/IP/day; check-in summarisation/regeneration is capped at 40 per coach/IP/day. Demo entry, login attempts, public form reads and public submissions have separate IP/token limits.
-- Sign-up requires a valid, active, single-use beta invite row. The public demo button and automatic sample-roster seeding are disabled; retained demo rows are marked non-public and preserved for recovery.
-- Set a protected random `APP_SESSION_SECRET` of at least 64 characters in Production before publishing. The platform JWT secret is not used by CoachOS AI's self-managed cookie sessions; there is no application fallback secret.
-- The public check-in form has input caps, consent text and a honeypot. Client free text is delimited as untrusted data before it reaches the model, and summaries are schema-validated before storage.
-- Assigning a program creates a read-only `/program/:token` link with copy and print actions. Coaches can revoke/rotate client-facing links. The founder-only `/admin/invites` and `/admin/feedback` pages manage beta access and collect tester feedback.
-
-The limiter is intentionally in-memory for this single-container beta. A multi-instance launch should move it to a shared store. The current model route does not expose pricing metadata in this environment; the hard caps bound worst-case volume to 1,560 AI calls per coach per 30 days across program + summary endpoints, but a dollar estimate requires the selected provider's current pricing.
+- Rate limits per coach/IP/link (12 program drafts and 40 summaries per day per coach; separate
+  limits for logins, public forms, training logs and photo uploads). Client IPs come from
+  `X-Forwarded-For` only through `TRUST_PROXY`.
+- Sign-up requires a valid, single-use invite; signing up with an existing email doesn't use it.
+- Sessions can be ended everywhere (password change, founder reset, "Log out of all devices").
+- Public check-ins are saved before summarising, so an AI outage never loses answers.
+- Unexpected errors are logged on the server and shown to users as a next step.
+- The rate limiter is in memory for this single-container beta; a multi-instance launch should
+  move it to a shared store.

@@ -2,7 +2,6 @@ import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
-import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -16,6 +15,9 @@ import { parseTrustProxy } from "../limits";
 
 async function startServer() {
   assertSessionSecret();
+  if (!process.env.GEMINI_API_KEY) {
+    console.warn("[Startup] GEMINI_API_KEY is not set: AI program drafts and check-in summaries are switched off.");
+  }
   const app = express();
   const server = createServer(app);
 
@@ -60,13 +62,6 @@ async function startServer() {
 
   // Progress photos: raw image upload and (local storage only) signed file links.
   registerPhotoRoutes(app);
-
-  app.get("/api/platform/config.js", (_req, res) => {
-    res
-      .set("Cache-Control", "no-store")
-      .type("application/javascript")
-      .send(publicPlatformScript());
-  });
 
   app.use(
     "/api/trpc",

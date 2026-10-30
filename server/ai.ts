@@ -1,4 +1,5 @@
 import { ENV, GEMINI_API_BASE } from "./_core/env";
+import { recordAiUsage } from "./db";
 import type { CheckInAnswers, CheckInSummary, ProgramDay } from "@shared/coach";
 
 /**
@@ -30,8 +31,12 @@ type JsonSchemaSpec = {
   schema: Record<string, unknown>;
 };
 
+type UsageKind = "program" | "summary";
+
 type ChatOptions = {
   maxTokens: number;
+  /** Which daily usage total this request counts towards. */
+  kind: UsageKind;
 };
 
 /**
@@ -71,14 +76,27 @@ function extractJsonObject(text: string): string | null {
   return trimmed.slice(start, end + 1);
 }
 
-async function post(body: Record<string, unknown>): Promise<{
+/** Adds a request to the daily usage totals; never blocks or breaks the AI call. */
+function trackUsage(kind: UsageKind, ok: boolean, usage?: { prompt_tokens?: number; completion_tokens?: number }) {
+  recordAiUsage({
+    kind,
+    ok,
+    inputTokens: Number(usage?.prompt_tokens) || 0,
+    outputTokens: Number(usage?.completion_tokens) || 0,
+  }).catch(error => console.warn("[AI] Usage not recorded:", error instanceof Error ? error.message : String(error)));
+}
+
+async function post(kind: UsageKind, body: Record<string, unknown>): Promise<{
   content: string | null;
   error: string | null;
 }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let sent = false;
   try {
-    const response = await fetch(endpoint(), {
+    const url = endpoint();
+    sent = true;
+    const response = await fetch(url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -91,12 +109,15 @@ async function post(body: Record<string, unknown>): Promise<{
     let payload: {
       error?: { message?: string } | string;
       choices?: { message?: { content?: unknown } }[];
+      usage?: { prompt_tokens?: number; completion_tokens?: number };
     };
     try {
       payload = JSON.parse(raw);
     } catch {
+      trackUsage(kind, false);
       return { content: null, error: `AI service returned an unreadable response (${response.status})` };
     }
+    trackUsage(kind, response.ok && !payload.error, payload.usage);
     if (payload.error) {
       const message =
         typeof payload.error === "string"
@@ -114,6 +135,7 @@ async function post(body: Record<string, unknown>): Promise<{
     }
     return { content, error: null };
   } catch (error) {
+    if (sent) trackUsage(kind, false);
     const message = error instanceof Error ? error.message : String(error);
     return { content: null, error: `AI request failed: ${message}` };
   } finally {
@@ -130,9 +152,9 @@ async function chatJson<T>(
   messages: ChatMessage[],
   spec: JsonSchemaSpec,
   validate: (value: unknown) => T | null,
-  options: ChatOptions = { maxTokens: SUMMARY_MAX_TOKENS }
+  options: ChatOptions
 ): Promise<T> {
-  const first = await post({
+  const first = await post(options.kind, {
     messages,
     max_tokens: options.maxTokens,
     response_format: {
@@ -147,7 +169,7 @@ async function chatJson<T>(
   }
 
   // Second attempt: no response_format, JSON shape described in the prompt.
-  const retry = await post({
+  const retry = await post(options.kind, {
     messages: [
       ...messages,
       {
@@ -299,7 +321,7 @@ export async function generateProgramDraft(input: {
     ],
     { name: "weekly_program", schema: PROGRAM_SCHEMA as unknown as Record<string, unknown> },
     validateProgram,
-    { maxTokens: PROGRAM_MAX_TOKENS }
+    { maxTokens: PROGRAM_MAX_TOKENS, kind: "program" }
   );
 }
 
@@ -388,6 +410,6 @@ export async function summarizeCheckIn(input: {
     ],
     { name: "check_in_summary", schema: SUMMARY_SCHEMA as unknown as Record<string, unknown> },
     validateSummary,
-    { maxTokens: SUMMARY_MAX_TOKENS }
+    { maxTokens: SUMMARY_MAX_TOKENS, kind: "summary" }
   );
 }

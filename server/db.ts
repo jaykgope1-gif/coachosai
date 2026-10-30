@@ -2,6 +2,7 @@ import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-or
 import { nanoid } from "nanoid";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
+  aiUsage,
   bodyweightLogs,
   checkIns,
   clients,
@@ -1044,6 +1045,48 @@ export async function listPhotosAwaitingDeletion(limit = 50): Promise<ProgressPh
 export async function removePhotoRow(photoId: number): Promise<void> {
   const db = await requireDb();
   await db.delete(progressPhotos).where(eq(progressPhotos.id, photoId));
+}
+
+/* ------------------------------------------------------------------ AI usage */
+
+/** Adds one model request to today's totals. */
+export async function recordAiUsage(entry: {
+  kind: "program" | "summary";
+  ok: boolean;
+  inputTokens: number;
+  outputTokens: number;
+}): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  const values = {
+    day: todayIso(),
+    kind: entry.kind,
+    calls: 1,
+    failures: entry.ok ? 0 : 1,
+    inputTokens: entry.inputTokens,
+    outputTokens: entry.outputTokens,
+  };
+  await db
+    .insert(aiUsage)
+    .values(values)
+    .onDuplicateKeyUpdate({
+      set: {
+        calls: sql`${aiUsage.calls} + 1`,
+        failures: sql`${aiUsage.failures} + ${values.failures}`,
+        inputTokens: sql`${aiUsage.inputTokens} + ${values.inputTokens}`,
+        outputTokens: sql`${aiUsage.outputTokens} + ${values.outputTokens}`,
+      },
+    });
+}
+
+/** Daily totals for the last `days` days, newest first. */
+export async function listAiUsage(days = 30) {
+  const db = await requireDb();
+  return db
+    .select()
+    .from(aiUsage)
+    .where(gte(aiUsage.day, shiftIsoDays(todayIso(), -(days - 1))))
+    .orderBy(desc(aiUsage.day), aiUsage.kind);
 }
 
 /* ------------------------------------------------------------------ deletion */

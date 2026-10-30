@@ -2,6 +2,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCoach } from "@/hooks/useCoach";
 import Account from "@/pages/Account";
+import AdminAiUsage from "@/pages/AdminAiUsage";
 import AdminCoaches from "@/pages/AdminCoaches";
 import AdminFeedback from "@/pages/AdminFeedback";
 import AdminInvites from "@/pages/AdminInvites";
@@ -94,6 +95,11 @@ function Router() {
       <Route path="/account">
         <Protected>
           <Account />
+        </Protected>
+      </Route>
+      <Route path="/admin/ai-usage">
+        <Protected>
+          <AdminAiUsage />
         </Protected>
       </Route>
       <Route path="/admin/coaches">
