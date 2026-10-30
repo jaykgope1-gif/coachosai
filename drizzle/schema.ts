@@ -66,6 +66,11 @@ export const coaches = mysqlTable("coaches", {
   isDemo: boolean("isDemo").notNull().default(false),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  /**
+   * Sessions issued before this moment are rejected: set by "Log out of all
+   * devices", a password change, or a founder password reset.
+   */
+  sessionsValidAfter: timestamp("sessionsValidAfter"),
 });
 
 export const betaInvites = mysqlTable("betaInvites", {

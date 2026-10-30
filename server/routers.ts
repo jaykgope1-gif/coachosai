@@ -3,7 +3,7 @@ import { SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/c
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
-import { createSessionToken, hashPassword, verifyPassword } from "./_core/auth";
+import { createSessionToken, hashPassword, sessionCutoff, verifyPassword } from "./_core/auth";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { AiUnavailableError, generateProgramDraft, summarizeCheckIn } from "./ai";
 import { ensureDemoCoach } from "./seed";
@@ -148,6 +148,13 @@ function demoEnabled(): boolean {
   return process.env.COACHOS_DEMO_ENABLED === "true";
 }
 
+/** 16 characters without look-alikes (no 0/O, 1/l/I), easy to read out or type. */
+function makeTemporaryPassword(): string {
+  const alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const bytes = randomBytes(16);
+  return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
+}
+
 function makeInviteCode(): string {
   return `COACHOS-${randomBytes(16).toString("hex").toUpperCase()}`;
 }
@@ -255,6 +262,33 @@ export const appRouter = router({
   }),
 
   account: router({
+    /** Changes the password and signs out every other device; this device stays signed in. */
+    changePassword: protectedProcedure
+      .input(z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().max(200) }))
+      .mutation(async ({ ctx, input }) => {
+        limited("login", ctx.req);
+        if (!verifyPassword(input.currentPassword, ctx.coach.passwordHash)) {
+          throw new TRPCError({ code: "UNAUTHORIZED", message: "Your current password is not correct." });
+        }
+        if (input.newPassword.length < MIN_PASSWORD_LENGTH) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Choose a new password of at least ${MIN_PASSWORD_LENGTH} characters.` });
+        }
+        if (input.newPassword === input.currentPassword) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a password different from your current one." });
+        }
+        const cutoff = sessionCutoff();
+        await db.endCoachSessions(ctx.coach.id, cutoff, hashPassword(input.newPassword));
+        ctx.res.cookie(SESSION_COOKIE, createSessionToken(ctx.coach, cutoff.getTime()), getSessionCookieOptions(ctx.req));
+        return { changed: true } as const;
+      }),
+
+    /** Signs this coach out everywhere, including this browser. */
+    logoutEverywhere: protectedProcedure.mutation(async ({ ctx }) => {
+      await db.endCoachSessions(ctx.coach.id, sessionCutoff());
+      ctx.res.clearCookie(SESSION_COOKIE, { ...getSessionCookieOptions(ctx.req), maxAge: -1 });
+      return { loggedOut: true } as const;
+    }),
+
     /**
      * Permanently deletes the logged-in coach and everything of theirs: all
      * clients and their data, photos and feedback. Needs the password and the
@@ -323,6 +357,29 @@ export const appRouter = router({
         .mutation(async ({ input }) => ({ revoked: await db.revokeBetaInvite(input.code) })),
     }),
     feedback: adminProcedure.query(() => db.listFeedback()),
+
+    coaches: router({
+      list: adminProcedure.query(() => db.listCoachesForAdmin()),
+
+      /**
+       * Founder-only reset: sets a random temporary password, signs the coach
+       * out everywhere and returns the password once so the founder can pass it
+       * on. Only its hash is stored; it is never logged.
+       */
+      resetPassword: adminProcedure
+        .input(z.object({ coachId: z.number().int().positive() }))
+        .mutation(async ({ ctx, input }) => {
+          const target = await db.getCoachById(input.coachId);
+          if (!target || target.isDemo) throw new TRPCError({ code: "NOT_FOUND", message: "That coach account doesn't exist." });
+          if (target.id === ctx.coach.id) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Use Account settings → Change password for your own account." });
+          }
+          const temporaryPassword = makeTemporaryPassword();
+          await db.endCoachSessions(target.id, sessionCutoff(), hashPassword(temporaryPassword));
+          console.info("[Admin] Password reset", JSON.stringify({ by: ctx.coach.id, coachId: target.id }));
+          return { temporaryPassword, email: target.email };
+        }),
+    }),
   }),
 
   clients: router({

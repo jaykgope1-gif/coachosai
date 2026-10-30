@@ -3,7 +3,7 @@ import { initials } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@shared/const";
-import { FileText, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, Wand2, X } from "lucide-react";
+import { FileText, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, UsersRound, Wand2, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -47,6 +47,7 @@ const NAV = [
 const ADMIN_NAV = [
   { href: "/admin/invites", label: "Beta invites", icon: ShieldCheck },
   { href: "/admin/feedback", label: "Tester feedback", icon: FileText },
+  { href: "/admin/coaches", label: "Coaches", icon: UsersRound },
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {

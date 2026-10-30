@@ -46,8 +46,8 @@ function b64url(input: Buffer | string): string {
   return Buffer.from(input).toString("base64url");
 }
 
-export function createSessionToken(coach: { id: number; email: string }): string {
-  const now = Date.now();
+export function createSessionToken(coach: { id: number; email: string }, issuedAt = Date.now()): string {
+  const now = issuedAt;
   const payload: SessionPayload = {
     coachId: coach.id,
     email: coach.email,
@@ -75,6 +75,23 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
   } catch {
     return null;
   }
+}
+
+/**
+ * A session is accepted only if it started at or after the coach's
+ * sessionsValidAfter (set by "log out of all devices" and password changes).
+ */
+export function sessionStillValid(issuedAt: number, sessionsValidAfter: Date | null | undefined): boolean {
+  return !sessionsValidAfter || issuedAt >= new Date(sessionsValidAfter).getTime();
+}
+
+/**
+ * The cut-off for ending all sessions, rounded up to a whole second because the
+ * database stores whole seconds. A new session for the current device is
+ * issued at exactly this moment so it stays valid.
+ */
+export function sessionCutoff(now = Date.now()): Date {
+  return new Date(Math.ceil(now / 1000) * 1000);
 }
 
 /** Reads the signed session token from the cookie, or the Bearer fallback. */

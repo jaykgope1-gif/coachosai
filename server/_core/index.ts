@@ -6,8 +6,9 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { assertSessionSecret, readSessionToken, verifySessionToken } from "./auth";
-import { getCoachById, pingDb } from "../db";
+import { assertSessionSecret } from "./auth";
+import { coachFromRequest } from "./context";
+import { pingDb } from "../db";
 import { errorMessage, logTrpcError } from "./errorLog";
 import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
@@ -34,8 +35,7 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
   app.use("/admin", async (req, res, next) => {
-    const session = verifySessionToken(readSessionToken(req));
-    const coach = session ? await getCoachById(session.coachId) : undefined;
+    const coach = await coachFromRequest(req);
     if (!coach) {
       return res.status(401).type("text/plain").send("Authentication required.");
     }

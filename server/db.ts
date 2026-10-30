@@ -138,6 +138,32 @@ export async function createCoach(input: {
   return coach;
 }
 
+/** Ends every session started before `cutoff` (and optionally sets a new password hash). */
+export async function endCoachSessions(id: number, cutoff: Date, passwordHash?: string): Promise<void> {
+  const db = await requireDb();
+  await db
+    .update(coaches)
+    .set(passwordHash ? { sessionsValidAfter: cutoff, passwordHash } : { sessionsValidAfter: cutoff })
+    .where(eq(coaches.id, id));
+}
+
+/** Founder view of coach accounts: no password hashes. */
+export async function listCoachesForAdmin() {
+  const db = await requireDb();
+  return db
+    .select({
+      id: coaches.id,
+      name: coaches.name,
+      email: coaches.email,
+      isAdmin: coaches.isAdmin,
+      createdAt: coaches.createdAt,
+      lastSignedIn: coaches.lastSignedIn,
+    })
+    .from(coaches)
+    .where(eq(coaches.isDemo, false))
+    .orderBy(coaches.name);
+}
+
 export async function touchCoachLogin(id: number): Promise<void> {
   const db = await getDb();
   if (!db) return;

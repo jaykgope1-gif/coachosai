@@ -1,9 +1,96 @@
 import { useCoach } from "@/hooks/useCoach";
 import { trpc } from "@/lib/trpc";
-import { AlertTriangle, Loader2, UserRound } from "lucide-react";
+import { MIN_PASSWORD_LENGTH } from "@shared/const";
+import { AlertTriangle, KeyRound, Loader2, MonitorSmartphone, UserRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
+
+function ChangePassword() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const change = trpc.account.changePassword.useMutation({
+    onSuccess: () => {
+      toast.success("Password changed. Your other devices have been signed out.");
+      setCurrent("");
+      setNext("");
+      setRepeat("");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const mismatch = repeat.length > 0 && next !== repeat;
+
+  return (
+    <section className="card-surface animate-rise p-5">
+      <div className="flex items-center gap-2">
+        <KeyRound className="h-4 w-4 text-soft" />
+        <h2 className="text-sm font-semibold">Change password</h2>
+      </div>
+      <p className="mt-1.5 text-xs text-soft">
+        Use this after a founder reset too. Changing your password signs out your other devices.
+      </p>
+      <form
+        className="mt-3 grid gap-3 sm:grid-cols-3"
+        onSubmit={event => {
+          event.preventDefault();
+          if (!mismatch) change.mutate({ currentPassword: current, newPassword: next });
+        }}
+      >
+        <label>
+          <span className="label-caps">Current password</span>
+          <input type="password" autoComplete="current-password" className="field mt-1.5" value={current} onChange={event => setCurrent(event.target.value)} required />
+        </label>
+        <label>
+          <span className="label-caps">New password</span>
+          <input type="password" autoComplete="new-password" minLength={MIN_PASSWORD_LENGTH} className="field mt-1.5" placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`} value={next} onChange={event => setNext(event.target.value)} required />
+        </label>
+        <label>
+          <span className="label-caps">New password again</span>
+          <input type="password" autoComplete="new-password" className="field mt-1.5" value={repeat} onChange={event => setRepeat(event.target.value)} required />
+        </label>
+        {mismatch && <p className="text-xs text-danger sm:col-span-3">The new passwords don't match.</p>}
+        <div className="sm:col-span-3">
+          <button type="submit" disabled={change.isPending || mismatch || !current || !next} className="rounded-xl bg-lime px-4 py-2 text-sm font-semibold text-lime-foreground disabled:opacity-50">
+            {change.isPending ? "Saving…" : "Change password"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function LogoutEverywhere() {
+  const utils = trpc.useUtils();
+  const [, navigate] = useLocation();
+  const logout = trpc.account.logoutEverywhere.useMutation({
+    onSuccess: async () => {
+      toast.success("Signed out on every device.");
+      await utils.invalidate();
+      navigate("/login", { replace: true });
+    },
+    onError: error => toast.error(error.message),
+  });
+  return (
+    <section className="card-surface animate-rise p-5">
+      <div className="flex items-center gap-2">
+        <MonitorSmartphone className="h-4 w-4 text-soft" />
+        <h2 className="text-sm font-semibold">Log out of all devices</h2>
+      </div>
+      <p className="mt-1.5 text-xs text-soft">
+        Signs you out everywhere at once, including this browser, for example if you lost a phone or used a shared computer.
+      </p>
+      <button
+        type="button"
+        disabled={logout.isPending}
+        onClick={() => window.confirm("Sign out on every device, including this one?") && logout.mutate()}
+        className="mt-3 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-soft hover:text-foreground disabled:opacity-50"
+      >
+        {logout.isPending ? "Signing out…" : "Log out of all devices"}
+      </button>
+    </section>
+  );
+}
 
 /** The logged-in coach's account settings, including permanent account deletion. */
 export default function Account() {
@@ -46,6 +133,9 @@ export default function Account() {
           </div>
         </dl>
       </section>
+
+      <ChangePassword />
+      <LogoutEverywhere />
 
       <section className="card-surface animate-rise border-danger/40 p-5">
         <div className="flex items-center gap-2">
