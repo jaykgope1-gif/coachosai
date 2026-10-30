@@ -60,7 +60,8 @@ export default function ClientLog({ token }: { token: string }) {
   const logLift = trpc.clientLogs.logLift.useMutation({
     onSuccess: () => {
       toast.success("Lift saved.");
-      setLift(current => ({ ...emptyLift(today), exercise: current?.exercise ?? "", loggedOn: current?.loggedOn ?? today }));
+      // Keep exercise, sets, reps, weight and date so the next set is one tap; clear only the note.
+      setLift(current => ({ ...(current ?? emptyLift(today)), note: "" }));
       refresh();
     },
     onError,
