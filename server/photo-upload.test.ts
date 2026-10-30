@@ -126,6 +126,12 @@ describe("client photo upload", () => {
     expect(String(inserted[0].storageKey)).not.toMatch(/sam|example/i);
   });
 
+  it("requires a front, side or back pose", async () => {
+    expect((await upload(await testImage(), { "X-Photo-Pose": "" })).status).toBe(400);
+    expect((await upload(await testImage(), { "X-Photo-Pose": "other" })).status).toBe(400);
+    expect((await upload(await testImage(), { "X-Photo-Pose": "back" })).status).toBe(201);
+  });
+
   it("requires both consent and 18+ confirmation", async () => {
     expect((await upload(await testImage(), { "X-Photo-Consent": "" })).status).toBe(400);
     const noAge = await upload(await testImage(), { "X-Photo-Adult": "no" });

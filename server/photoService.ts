@@ -37,8 +37,9 @@ export async function savePhotoUpload(request: UploadRequest): Promise<{ count: 
   }
   const takenOn = request.takenOn || todayIso();
   if (!isAllowedLogDate(takenOn)) throw new PhotoRejectedError("Choose a date from the last 60 days.");
-  const pose = request.pose ? (request.pose as PhotoPose) : null;
-  if (pose && !PHOTO_POSES.includes(pose)) throw new PhotoRejectedError("Choose front, side, back or other.");
+  // Photos come in sets of front, side and back, grouped by date.
+  const pose = request.pose as PhotoPose;
+  if (!PHOTO_POSES.includes(pose)) throw new PhotoRejectedError("Each photo must be a front, side or back pose.");
 
   if ((await db.countActivePhotos(request.clientId)) >= MAX_PHOTOS_PER_CLIENT) {
     throw new PhotoLimitError(`You've reached ${MAX_PHOTOS_PER_CLIENT} photos. Ask your coach to remove some first.`);

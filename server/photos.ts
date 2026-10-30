@@ -21,7 +21,8 @@ export const THUMB_MAX_SIDE = 480;
 const MAX_INPUT_PIXELS = 40_000_000;
 
 export const ALLOWED_FORMATS = ["jpeg", "png", "webp"] as const;
-export const PHOTO_POSES = ["front", "side", "back", "other"] as const;
+/** A progress-photo set is one photo of each pose taken on the same date. */
+export const PHOTO_POSES = ["front", "side", "back"] as const;
 export type PhotoPose = (typeof PHOTO_POSES)[number];
 
 export class PhotoRejectedError extends Error {
