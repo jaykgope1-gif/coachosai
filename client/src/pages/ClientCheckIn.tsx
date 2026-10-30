@@ -3,6 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { Link } from "wouter";
 
 function Scale({
   value,
@@ -109,6 +110,9 @@ export default function ClientCheckIn({ token }: { token: string }) {
           >
             Submit another check-in
           </button>
+          <Link href={`/log/${token}`} className="mt-4 block text-sm font-semibold text-lime">
+            Log your weight and lifts →
+          </Link>
         </div>
       </div>
     );
@@ -126,6 +130,9 @@ export default function ClientCheckIn({ token }: { token: string }) {
           It takes about a minute. Your answers go straight to your coach — you'll hit{" "}
           {daysPerWeek} sessions this week.
         </p>
+        <Link href={`/log/${token}`} className="mt-3 inline-block text-sm font-semibold text-lime">
+          Log your weight and lifts instead →
+        </Link>
       </header>
 
       <form

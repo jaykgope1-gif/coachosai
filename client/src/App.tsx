@@ -5,6 +5,7 @@ import AdminFeedback from "@/pages/AdminFeedback";
 import AdminInvites from "@/pages/AdminInvites";
 import CheckIns from "@/pages/CheckIns";
 import ClientCheckIn from "@/pages/ClientCheckIn";
+import ClientLog from "@/pages/ClientLog";
 import ClientProfile from "@/pages/ClientProfile";
 import Dashboard from "@/pages/Dashboard";
 import Login from "@/pages/Login";
@@ -100,6 +101,10 @@ function Router() {
       {/* Public: the shareable client-facing check-in form. */}
       <Route path="/check-in/:token">
         {params => <ClientCheckIn token={params.token} />}
+      </Route>
+      {/* Public: the client's own training log, same private token as the check-in. */}
+      <Route path="/log/:token">
+        {params => <ClientLog token={params.token} />}
       </Route>
       <Route path="/program/:token">
         {params => <ProgramShare token={params.token} />}
