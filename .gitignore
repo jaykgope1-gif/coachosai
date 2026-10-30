@@ -114,3 +114,6 @@ client/public/__manus__/version.json
 
 # Dev-only browser debug logs (clicks, typing, network activity) written by vite.config.ts
 .manus-logs/
+
+# Local private photo storage (PHOTO_STORAGE=local); never commit client photos
+.local-photo-storage/

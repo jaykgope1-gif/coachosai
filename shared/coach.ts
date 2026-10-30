@@ -72,6 +72,27 @@ export type ProgressPoint = {
   liftKg: number | null;
 };
 
+/**
+ * Consent wording shown on the upload form. Each photo stores the version the
+ * client agreed to; change the version whenever the wording changes.
+ */
+export const PHOTO_CONSENT_VERSION = "2026-10-30-v1";
+export const PHOTO_CONSENT_TEXT =
+  "I agree to my coach storing and viewing these photos for my coaching. Only my coach can see them.";
+export const PHOTO_AGE_TEXT = "I confirm I am 18 or older.";
+
+/** A progress photo as the coach sees it: links expire after a few minutes. */
+export type ProgressPhoto = {
+  id: number;
+  takenOn: string;
+  pose: "front" | "side" | "back" | "other" | null;
+  width: number;
+  height: number;
+  uploadedAt: string;
+  url: string;
+  thumbUrl: string;
+};
+
 /** A bodyweight entry as shown to the client (their own) and the coach. */
 export type BodyweightLog = {
   id: number;

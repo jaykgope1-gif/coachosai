@@ -192,6 +192,32 @@ export const liftLogs = mysqlTable(
   table => [index("liftLogs_client_day").on(table.clientId, table.loggedOn)]
 );
 
+/**
+ * Progress photos uploaded by a client through their private link. Only the
+ * coach can view them, through short-lived signed links; files live in private
+ * storage under random keys. A row with deleteRequestedAt set is waiting for
+ * its stored files to be removed and is never shown.
+ */
+export const progressPhotos = mysqlTable(
+  "progressPhotos",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    clientId: int("clientId").notNull(),
+    storageKey: varchar("storageKey", { length: 200 }).notNull(),
+    thumbKey: varchar("thumbKey", { length: 200 }).notNull(),
+    takenOn: dateOnly("takenOn").notNull(),
+    pose: mysqlEnum("pose", ["front", "side", "back", "other"]),
+    width: int("width").notNull(),
+    height: int("height").notNull(),
+    bytes: int("bytes").notNull(),
+    consentAt: timestamp("consentAt").notNull(),
+    consentVersion: varchar("consentVersion", { length: 40 }).notNull(),
+    uploadedAt: timestamp("uploadedAt").defaultNow().notNull(),
+    deleteRequestedAt: timestamp("deleteRequestedAt"),
+  },
+  table => [index("progressPhotos_client_day").on(table.clientId, table.takenOn)]
+);
+
 export type Coach = typeof coaches.$inferSelect;
 export type BetaInviteRow = typeof betaInvites.$inferSelect;
 export type ClientRow = typeof clients.$inferSelect;
@@ -201,3 +227,4 @@ export type WorkoutSessionRow = typeof workoutSessions.$inferSelect;
 export type FeedbackRow = typeof feedback.$inferSelect;
 export type BodyweightLogRow = typeof bodyweightLogs.$inferSelect;
 export type LiftLogRow = typeof liftLogs.$inferSelect;
+export type ProgressPhotoRow = typeof progressPhotos.$inferSelect;
