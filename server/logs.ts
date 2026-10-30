@@ -40,6 +40,11 @@ function isoDay(date: Date): string {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+/** Adds (or subtracts) whole days to a YYYY-MM-DD date. */
+export function shiftIsoDays(iso: string, days: number): string {
+  return shiftDays(iso, days);
+}
+
 function shiftDays(iso: string, days: number): string {
   const [year, month, day] = iso.split("-").map(Number);
   return isoDay(new Date(year, month - 1, day + days));

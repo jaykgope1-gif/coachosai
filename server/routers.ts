@@ -11,6 +11,15 @@ import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { enforceLimit, requestIp } from "./limits";
+import {
+  CLIENT_HISTORY_DAYS,
+  MAX_ENTRIES_PER_CLIENT_PER_DAY,
+  bodyweightInputSchema,
+  liftInputSchema,
+  sameExercise,
+  shiftIsoDays,
+  todayIso,
+} from "./logs";
 
 const checkInAnswersSchema = z.object({
   energy: z.number().int().min(1).max(5),
@@ -54,6 +63,62 @@ function limited(
       message: error instanceof Error ? error.message : "Please try again later.",
     });
   }
+}
+
+const tokenInput = z.object({ token: z.string().min(8).max(64) });
+
+/** The client behind a logging link, refusing revoked links and other coaches' sessions. */
+async function clientForLogLink(ctx: { coach: { id: number } | null }, token: string) {
+  const client = await db.getClientByToken(token);
+  if (!client) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "This link is no longer active. Ask your coach for a new one.",
+    });
+  }
+  if (ctx.coach && ctx.coach.id !== client.coachId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "This link is not available to this account." });
+  }
+  return client;
+}
+
+/** Validates a log entry and reports the first problem in plain words. */
+function parseEntry<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: result.error.issues[0]?.message ?? "Please check the entry and try again.",
+    });
+  }
+  return result.data;
+}
+
+async function enforceDailyLogCap(clientId: number) {
+  if ((await db.countClientEntriesToday(clientId)) >= MAX_ENTRIES_PER_CLIENT_PER_DAY) {
+    throw new TRPCError({
+      code: "TOO_MANY_REQUESTS",
+      message: "That's the most entries we can take today. Please try again tomorrow.",
+    });
+  }
+}
+
+function entryLocked() {
+  return new TRPCError({
+    code: "NOT_FOUND",
+    message: "That entry can't be changed any more. Entries can be fixed for 24 hours; ask your coach after that.",
+  });
+}
+
+/** Distinct exercise names, first spelling wins, ignoring case and spacing. */
+function uniqueExercises(names: string[]): string[] {
+  const out: string[] = [];
+  for (const name of names) {
+    const trimmed = name?.trim();
+    if (!trimmed || trimmed === "Key lift") continue;
+    if (!out.some(existing => sameExercise(existing, trimmed))) out.push(trimmed);
+  }
+  return out.slice(0, 40);
 }
 
 const exerciseSchema = z.object({
@@ -266,6 +331,16 @@ export const appRouter = router({
         const token = await db.rotateCheckInToken(ctx.coach.id, input.clientId);
         if (!token) throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
         return { token };
+      }),
+
+    /** Coaches can remove any self-logged entry of their own clients, whatever its age. */
+    deleteLog: protectedProcedure
+      .input(z.object({ kind: z.enum(["bodyweight", "lift"]), id: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        if (!(await db.deleteLogAsCoach(ctx.coach.id, input.kind, input.id))) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That entry is not on your roster." });
+        }
+        return { deleted: true } as const;
       }),
   }),
 
@@ -496,6 +571,76 @@ export const appRouter = router({
           );
           return { saved: true, summaryPending: true } as const;
         }
+      }),
+  }),
+
+  /**
+   * Public client self-logging behind the same private token as the check-in
+   * form, so "Revoke old link" turns both off. A link only ever reaches its own
+   * client's entries, and clients may change entries for 24 hours.
+   */
+  clientLogs: router({
+    view: publicProcedure.input(tokenInput).query(async ({ ctx, input }) => {
+      limited("publicLogRead", ctx.req, input.token);
+      const client = await clientForLogLink(ctx, input.token);
+      const [logs, programExercises, coachName] = await Promise.all([
+        db.listClientLogs(client.id, shiftIsoDays(todayIso(), -CLIENT_HISTORY_DAYS)),
+        db.getAssignedProgramExercises(client.id),
+        db.getCoachName(client.coachId),
+      ]);
+      const suggestions = uniqueExercises([
+        client.focusLift,
+        ...programExercises,
+        ...logs.lifts.map(lift => lift.exercise),
+      ]);
+      return {
+        firstName: client.name.trim().split(/\s+/)[0] || "there",
+        coachName,
+        today: todayIso(),
+        suggestions,
+        bodyweights: logs.bodyweights,
+        lifts: logs.lifts,
+      };
+    }),
+
+    logBodyweight: publicProcedure
+      .input(tokenInput.extend({ entry: z.unknown() }))
+      .mutation(async ({ ctx, input }) => {
+        limited("publicLogWrite", ctx.req, input.token);
+        const entry = parseEntry(bodyweightInputSchema, input.entry);
+        const client = await clientForLogLink(ctx, input.token);
+        await enforceDailyLogCap(client.id);
+        await db.upsertBodyweight(client.id, entry);
+        return { saved: true } as const;
+      }),
+
+    logLift: publicProcedure
+      .input(tokenInput.extend({ entry: z.unknown() }))
+      .mutation(async ({ ctx, input }) => {
+        limited("publicLogWrite", ctx.req, input.token);
+        const entry = parseEntry(liftInputSchema, input.entry);
+        const client = await clientForLogLink(ctx, input.token);
+        await enforceDailyLogCap(client.id);
+        return { id: await db.addLift(client.id, entry) };
+      }),
+
+    updateLift: publicProcedure
+      .input(tokenInput.extend({ id: z.number().int().positive(), entry: z.unknown() }))
+      .mutation(async ({ ctx, input }) => {
+        limited("publicLogWrite", ctx.req, input.token);
+        const entry = parseEntry(liftInputSchema, input.entry);
+        const client = await clientForLogLink(ctx, input.token);
+        if (!(await db.updateClientLift(client.id, input.id, entry))) throw entryLocked();
+        return { saved: true } as const;
+      }),
+
+    deleteEntry: publicProcedure
+      .input(tokenInput.extend({ kind: z.enum(["bodyweight", "lift"]), id: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        limited("publicLogWrite", ctx.req, input.token);
+        const client = await clientForLogLink(ctx, input.token);
+        if (!(await db.deleteClientLog(client.id, input.kind, input.id))) throw entryLocked();
+        return { deleted: true } as const;
       }),
   }),
 

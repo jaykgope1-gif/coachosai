@@ -6,6 +6,8 @@ export type LimitKind =
   | "demoLogin"
   | "publicForm"
   | "publicSubmit"
+  | "publicLogRead"
+  | "publicLogWrite"
   | "login";
 
 type Bucket = { count: number; resetAt: number };
@@ -16,6 +18,8 @@ const WINDOW_MS: Record<LimitKind, number> = {
   demoLogin: 24 * 60 * 60 * 1000,
   publicForm: 60 * 60 * 1000,
   publicSubmit: 60 * 60 * 1000,
+  publicLogRead: 60 * 60 * 1000,
+  publicLogWrite: 60 * 60 * 1000,
   login: 15 * 60 * 1000,
 };
 
@@ -25,6 +29,8 @@ const MAX: Record<LimitKind, number> = {
   demoLogin: 20,
   publicForm: 60,
   publicSubmit: 5,
+  publicLogRead: 120,
+  publicLogWrite: 60,
   login: 10,
 };
 
@@ -85,5 +91,7 @@ export const limitDescription = {
   demoLogin: `${MAX.demoLogin} demo entries per IP per day`,
   publicForm: `${MAX.publicForm} form reads per token/IP per hour`,
   publicSubmit: `${MAX.publicSubmit} submissions per token/IP per hour`,
+  publicLogRead: `${MAX.publicLogRead} log page loads per token/IP per hour`,
+  publicLogWrite: `${MAX.publicLogWrite} log saves/edits per token/IP per hour`,
   login: `${MAX.login} login attempts per IP per 15 minutes`,
 } as const;

@@ -789,6 +789,17 @@ export async function listClientLogs(
   return { bodyweights: weights.map(row => toBodyweightLog(row, now)), lifts: lifts.map(row => toLiftLog(row, now)) };
 }
 
+/** Exercise names from the client's assigned program, for the logging page's suggestions. */
+export async function getAssignedProgramExercises(clientId: number): Promise<string[]> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ days: programs.days })
+    .from(programs)
+    .where(and(eq(programs.clientId, clientId), eq(programs.status, "assigned")))
+    .limit(1);
+  return (rows[0]?.days ?? []).flatMap(day => day.exercises.map(exercise => exercise.name));
+}
+
 /** Entries this client created today (both kinds), for the daily cap. */
 export async function countClientEntriesToday(clientId: number): Promise<number> {
   const db = await requireDb();
