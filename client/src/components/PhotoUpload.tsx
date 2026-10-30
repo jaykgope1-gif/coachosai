@@ -75,6 +75,8 @@ export function PhotoUpload({
       if (!response.ok) throw new Error(result.error || "We couldn't save that photo. Please try again.");
       toast.success("Photo sent to your coach.");
       setFile(null);
+      // Back to today, so the next photo isn't saved under the previous photo's date by mistake.
+      setTakenOn(today);
       if (input.current) input.current.value = "";
       onUploaded();
     } catch (failure) {

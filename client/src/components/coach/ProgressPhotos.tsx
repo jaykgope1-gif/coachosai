@@ -4,6 +4,9 @@ import { cn } from "@/lib/utils";
 import type { ProgressPhoto } from "@shared/coach";
 import { Camera, Columns2, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
+// Viewers render on document.body: the card's entry animation (a CSS transform)
+// would otherwise trap these full-screen layers inside the card.
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 /** Photo links expire after 5 minutes; fetch fresh ones a little before that. */
@@ -145,7 +148,7 @@ export function ProgressPhotos({ clientId }: { clientId: number }) {
         )}
       </div>
 
-      {viewed && (
+      {viewed && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="dialog" aria-modal="true" onClick={() => setViewing(null)}>
           <div className="max-h-full w-full max-w-3xl" onClick={event => event.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between gap-3 text-sm">
@@ -168,10 +171,11 @@ export function ProgressPhotos({ clientId }: { clientId: number }) {
             </div>
             <PrivateImage src={viewed.url} alt={`Progress photo, ${shortDate(viewed.takenOn)}`} className="mx-auto max-h-[80vh] w-auto rounded-xl" />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {comparing && compared.length === 2 && (
+      {comparing && compared.length === 2 && createPortal(
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4" role="dialog" aria-modal="true" onClick={() => setComparing(false)}>
           <div className="w-full max-w-5xl" onClick={event => event.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between text-sm">
@@ -195,7 +199,8 @@ export function ProgressPhotos({ clientId }: { clientId: number }) {
                 ))}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </section>
   );
