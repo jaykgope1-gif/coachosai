@@ -22,6 +22,14 @@ describe("error logging", () => {
   });
 });
 
+describe("security headers", () => {
+  it("the server forbids being shown inside another site's frame", async () => {
+    const source = await import("node:fs/promises").then(fs => fs.readFile(new URL("./_core/index.ts", import.meta.url), "utf8"));
+    expect(source).toContain('"X-Frame-Options", "DENY"');
+    expect(source).toContain("frame-ancestors 'none'");
+  });
+});
+
 describe("health check", () => {
   it("reports the database as down when it is not configured", async () => {
     const previous = process.env.DATABASE_URL;
