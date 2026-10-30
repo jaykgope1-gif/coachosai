@@ -1,6 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCoach } from "@/hooks/useCoach";
+import Account from "@/pages/Account";
 import AdminFeedback from "@/pages/AdminFeedback";
 import AdminInvites from "@/pages/AdminInvites";
 import CheckIns from "@/pages/CheckIns";
@@ -86,6 +87,11 @@ function Router() {
       <Route path="/check-ins">
         <Protected>
           <CheckIns />
+        </Protected>
+      </Route>
+      <Route path="/account">
+        <Protected>
+          <Account />
         </Protected>
       </Route>
       <Route path="/admin/invites">

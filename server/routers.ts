@@ -168,13 +168,7 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        const invite = await db.consumeBetaInvite(input.inviteCode);
-        if (!invite) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "This invite code is invalid, expired, revoked, or already used.",
-          });
-        }
+        // Check the email first so an existing account never uses up an invite.
         const existing = await db.getCoachByEmail(input.email);
         if (existing) {
           throw new TRPCError({
@@ -182,11 +176,28 @@ export const appRouter = router({
             message: "An account already exists for that email. Log in instead.",
           });
         }
-        const coach = await db.createCoach({
-          email: input.email,
-          name: input.name,
-          passwordHash: hashPassword(input.password),
-        });
+        const invite = await db.consumeBetaInvite(input.inviteCode);
+        if (!invite) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "This invite code is invalid, expired, revoked, or already used.",
+          });
+        }
+        let coach;
+        try {
+          coach = await db.createCoach({
+            email: input.email,
+            name: input.name,
+            passwordHash: hashPassword(input.password),
+          });
+        } catch (error) {
+          // e.g. the same email signing up twice at once: give the invite back.
+          await db.releaseBetaInvite(invite.code);
+          if (await db.getCoachByEmail(input.email)) {
+            throw new TRPCError({ code: "CONFLICT", message: "An account already exists for that email. Log in instead." });
+          }
+          throw error;
+        }
         ctx.res.cookie(
           SESSION_COOKIE,
           createSessionToken(coach),
@@ -241,6 +252,29 @@ export const appRouter = router({
       });
       return { success: true } as const;
     }),
+  }),
+
+  account: router({
+    /**
+     * Permanently deletes the logged-in coach and everything of theirs: all
+     * clients and their data, photos and feedback. Needs the password and the
+     * word DELETE.
+     */
+    delete: protectedProcedure
+      .input(z.object({ password: z.string().min(1).max(200), confirmText: z.string().max(20) }))
+      .mutation(async ({ ctx, input }) => {
+        limited("login", ctx.req);
+        if (input.confirmText.trim() !== "DELETE") {
+          throw new TRPCError({ code: "BAD_REQUEST", message: 'Type DELETE in capitals to confirm.' });
+        }
+        if (!verifyPassword(input.password, ctx.coach.passwordHash)) {
+          throw new TRPCError({ code: "UNAUTHORIZED", message: "That password is not correct." });
+        }
+        const result = await db.deleteCoachCompletely(ctx.coach.id);
+        await processPhotoDeletions().catch(() => undefined);
+        ctx.res.clearCookie(SESSION_COOKIE, { ...getSessionCookieOptions(ctx.req), maxAge: -1 });
+        return { deleted: true, clients: result.clients } as const;
+      }),
   }),
 
   feedback: router({
@@ -339,6 +373,23 @@ export const appRouter = router({
         const token = await db.rotateCheckInToken(ctx.coach.id, input.clientId);
         if (!token) throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
         return { token };
+      }),
+
+    /**
+     * Permanently deletes a client with their check-ins, programs, notes,
+     * training logs and photos. The coach must type the client's name.
+     */
+    delete: protectedProcedure
+      .input(z.object({ clientId: z.number().int().positive(), confirmName: z.string().max(160) }))
+      .mutation(async ({ ctx, input }) => {
+        const client = await db.getClientRow(ctx.coach.id, input.clientId);
+        if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
+        if (input.confirmName.trim().toLowerCase() !== client.name.trim().toLowerCase()) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Type "${client.name}" exactly to confirm.` });
+        }
+        await db.deleteClientCompletely(ctx.coach.id, input.clientId);
+        await processPhotoDeletions().catch(() => undefined); // retried automatically if storage is unavailable
+        return { deleted: true } as const;
       }),
 
     /** Coaches can remove any self-logged entry of their own clients, whatever its age. */

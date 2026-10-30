@@ -14,5 +14,8 @@ export const DEMO_COACH_EMAIL = "coach@coachos.ai";
 export const DEMO_COACH_NAME = "Jay Mercer";
 export const INVITE_CODE_ENV = "COACHOS_INVITE_CODE";
 export const CHECKIN_HONEYPOT_FIELD = "website";
+/** Shown wherever coaches enter client details during the beta. */
+export const BETA_DATA_NOTICE =
+  "Beta: please use first names or initials only. No surnames, phone numbers, emails, ID numbers or medical details.";
 export const CHECKIN_CONSENT_TEXT = "Your coach will see these answers.";
 export const APP_VERSION = "1.0.0-beta";

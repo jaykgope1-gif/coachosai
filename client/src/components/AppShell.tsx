@@ -149,6 +149,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button type="button" onClick={() => setFeedbackOpen(true)} className="mt-2 flex w-full items-center justify-center gap-1.5 text-[11px] font-semibold text-soft transition-colors hover:text-lime">
             <MessageSquare className="h-3 w-3" /> Send feedback
           </button>
+          <Link href="/account" className="mt-1.5 block text-center text-[11px] font-semibold text-soft transition-colors hover:text-lime">
+            Account settings
+          </Link>
         </div>
       </aside>
 
@@ -166,6 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <LogOut className="h-4 w-4" />
         </button>
         {coach?.isAdmin && <Link href="/admin/invites" aria-label="Admin" className="mr-2 text-soft"><ShieldCheck className="h-4 w-4" /></Link>}
+        <Link href="/account" aria-label="Account settings" className="mr-2 text-xs font-semibold text-soft">Account</Link>
       </header>
 
       <main className="lg:pl-[248px]">

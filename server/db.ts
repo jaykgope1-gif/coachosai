@@ -166,6 +166,15 @@ export async function consumeBetaInvite(code: string): Promise<BetaInviteRow | u
   return rows[0];
 }
 
+/** Gives back one use of an invite (when an account couldn't be created after all). */
+export async function releaseBetaInvite(code: string): Promise<void> {
+  const db = await requireDb();
+  await db
+    .update(betaInvites)
+    .set({ uses: sql`greatest(${betaInvites.uses} - 1, 0)` })
+    .where(eq(betaInvites.code, code.trim().toUpperCase()));
+}
+
 export async function createBetaInvite(input: {
   code: string;
   label: string;
@@ -1009,6 +1018,49 @@ export async function listPhotosAwaitingDeletion(limit = 50): Promise<ProgressPh
 export async function removePhotoRow(photoId: number): Promise<void> {
   const db = await requireDb();
   await db.delete(progressPhotos).where(eq(progressPhotos.id, photoId));
+}
+
+/* ------------------------------------------------------------------ deletion */
+
+/**
+ * Permanently removes clients and everything that belongs to them, in one
+ * transaction. Their photos are queued (hidden at once); the caller then runs
+ * processPhotoDeletions to remove the stored files.
+ */
+async function deleteClientsData(tx: Parameters<Parameters<Awaited<ReturnType<typeof requireDb>>["transaction"]>[0]>[0], ids: number[]) {
+  if (ids.length === 0) return;
+  await tx.delete(checkIns).where(inArray(checkIns.clientId, ids));
+  await tx.delete(workoutSessions).where(inArray(workoutSessions.clientId, ids));
+  await tx.delete(programs).where(inArray(programs.clientId, ids));
+  await tx.delete(coachNotes).where(inArray(coachNotes.clientId, ids));
+  await tx.delete(bodyweightLogs).where(inArray(bodyweightLogs.clientId, ids));
+  await tx.delete(liftLogs).where(inArray(liftLogs.clientId, ids));
+  await tx
+    .update(progressPhotos)
+    .set({ deleteRequestedAt: new Date() })
+    .where(and(inArray(progressPhotos.clientId, ids), isNull(progressPhotos.deleteRequestedAt)));
+  await tx.delete(clients).where(inArray(clients.id, ids));
+}
+
+/** Deletes one client of this coach and all their data. False if not on the roster. */
+export async function deleteClientCompletely(coachId: number, clientId: number): Promise<boolean> {
+  const db = await requireDb();
+  if (!(await getClientRow(coachId, clientId))) return false;
+  await db.transaction(async tx => deleteClientsData(tx, [clientId]));
+  return true;
+}
+
+/** Deletes a coach account and everything in it: every client, their data, and the coach's feedback. */
+export async function deleteCoachCompletely(coachId: number): Promise<{ clients: number }> {
+  const db = await requireDb();
+  const rows = await db.select({ id: clients.id }).from(clients).where(eq(clients.coachId, coachId));
+  const ids = rows.map(row => row.id);
+  await db.transaction(async tx => {
+    await deleteClientsData(tx, ids);
+    await tx.delete(feedback).where(eq(feedback.coachId, coachId));
+    await tx.delete(coaches).where(eq(coaches.id, coachId));
+  });
+  return { clients: ids.length };
 }
 
 /* ------------------------------------------------------------------- roster stats */

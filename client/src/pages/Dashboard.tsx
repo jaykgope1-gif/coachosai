@@ -4,6 +4,7 @@ import { initials, relativeDays } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import type { ClientSummary } from "@shared/coach";
+import { BETA_DATA_NOTICE } from "@shared/const";
 import { AlertTriangle, ArrowRight, CircleAlert, Plus, Sparkles, Users, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -105,11 +106,14 @@ export default function Dashboard() {
   const [, navigate] = useLocation();
   const clientsQuery = trpc.clients.list.useQuery(undefined, LIVE_QUERY_OPTIONS);
   const [showAdd, setShowAdd] = useState(false);
+  // Email is optional and hidden unless the coach asks for it: the beta needs first names or initials only.
+  const [showAddEmail, setShowAddEmail] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
   const createClient = trpc.clients.create.useMutation({
     onSuccess: result => {
       toast.success("Client added.");
       setShowAdd(false);
+      setShowAddEmail(false);
       setForm({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
       clientsQuery.refetch();
       navigate(`/clients/${result.id}`);
@@ -266,12 +270,12 @@ export default function Dashboard() {
         {showAdd && (
           <form className="border-t border-border bg-white/3 p-4" onSubmit={event => { event.preventDefault(); createClient.mutate(form); }}>
             <p className="mb-4 rounded-xl border border-lime/25 bg-lime-soft px-3 py-2 text-xs leading-relaxed text-soft">
-              Beta: please use anonymized data (first name or initials, no phone, email, ID numbers or medical details).
+              {BETA_DATA_NOTICE}
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
               {([
-                ["name", "Name", "Alex Morgan"],
-                ["email", "Email (optional)", "alex@example.com"],
+                ["name", "First name or initials", "e.g. Alex M."],
+                ...(showAddEmail ? ([["email", "Email (optional)", "Only if you need it"]] as const) : []),
                 ["goal", "Goal", "Build strength"],
                 ["equipment", "Equipment", "Full gym"],
                 ["injuriesNotes", "Injuries / notes", "None reported"],
@@ -290,6 +294,11 @@ export default function Dashboard() {
                 <select id="add-days" className="field mt-1.5" value={form.daysPerWeek} onChange={event => setForm(current => ({ ...current, daysPerWeek: Number(event.target.value) }))}>{[1, 2, 3, 4, 5, 6, 7].map(days => <option key={days} value={days}>{days}</option>)}</select>
               </div>
             </div>
+            {!showAddEmail && (
+              <button type="button" onClick={() => setShowAddEmail(true)} className="mt-3 text-xs font-semibold text-soft hover:text-foreground">
+                + Add an email (optional, not needed for the beta)
+              </button>
+            )}
             <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setShowAdd(false)} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">Cancel</button><button type="submit" disabled={createClient.isPending} className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground">{createClient.isPending ? "Adding…" : "Add client"}</button></div>
           </form>
         )}

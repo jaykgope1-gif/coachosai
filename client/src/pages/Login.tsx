@@ -1,7 +1,7 @@
 import { BrandMark } from "@/components/AppShell";
 import { useCoach } from "@/hooks/useCoach";
 import { trpc } from "@/lib/trpc";
-import { MIN_PASSWORD_LENGTH } from "@shared/const";
+import { BETA_DATA_NOTICE, MIN_PASSWORD_LENGTH } from "@shared/const";
 import { useEffect, useState } from "react";
 import { useLocation } from "wouter";
 
@@ -150,7 +150,7 @@ export default function Login() {
               )}
               {mode === "signup" && (
                 <p className="rounded-xl border border-lime/25 bg-lime-soft px-3 py-2 text-xs leading-relaxed text-soft">
-                  Beta: please use anonymized data (first name or initials, no phone, email, ID numbers or medical details).
+                  {BETA_DATA_NOTICE}
                 </p>
               )}
               <div>

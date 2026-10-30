@@ -1,5 +1,6 @@
 import { ProgressChart } from "@/components/coach/ProgressChart";
 import { ProgressPhotos } from "@/components/coach/ProgressPhotos";
+import { BETA_DATA_NOTICE } from "@shared/const";
 import { StatusPill } from "@/components/coach/StatusPill";
 import { flagLabel, relativeDays, shortDate } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
@@ -47,6 +48,63 @@ function Card({
   );
 }
 
+/** Permanent client deletion, confirmed by typing the client's name. */
+function DeleteClientCard({ clientId, clientName }: { clientId: number; clientName: string }) {
+  const [, navigate] = useLocation();
+  const utils = trpc.useUtils();
+  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState("");
+  const deleteClient = trpc.clients.delete.useMutation({
+    onSuccess: async () => {
+      toast.success(`${clientName} and all their data were permanently deleted.`);
+      await utils.clients.list.invalidate();
+      await utils.checkIns.inbox.invalidate();
+      navigate("/dashboard", { replace: true });
+    },
+    onError: error => toast.error(error.message),
+  });
+  const matches = typed.trim().toLowerCase() === clientName.trim().toLowerCase();
+
+  return (
+    <section className="card-surface animate-rise border-danger/40 p-4">
+      <div className="flex items-center gap-2">
+        <Trash2 className="h-4 w-4 text-danger" />
+        <h2 className="text-sm font-semibold text-danger">Delete client</h2>
+      </div>
+      <p className="mt-2 text-xs leading-relaxed text-soft">
+        Permanently deletes {clientName} with their check-ins, programs, coach notes, training logs and progress photos. Their
+        links stop working at once. This can't be undone.
+      </p>
+      {!confirming ? (
+        <button type="button" onClick={() => setConfirming(true)} className="mt-3 rounded-xl border border-danger/50 px-3 py-2 text-xs font-semibold text-danger hover:bg-danger/10">
+          Delete this client…
+        </button>
+      ) : (
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={event => {
+            event.preventDefault();
+            deleteClient.mutate({ clientId, confirmName: typed });
+          }}
+        >
+          <label className="block">
+            <span className="label-caps">Type "{clientName}" to confirm</span>
+            <input className="field mt-1.5" autoComplete="off" value={typed} onChange={event => setTyped(event.target.value)} />
+          </label>
+          <div className="flex gap-2">
+            <button type="button" onClick={() => { setConfirming(false); setTyped(""); }} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">
+              Cancel
+            </button>
+            <button type="submit" disabled={!matches || deleteClient.isPending} className="rounded-xl bg-danger px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+              {deleteClient.isPending ? "Deleting…" : "Permanently delete"}
+            </button>
+          </div>
+        </form>
+      )}
+    </section>
+  );
+}
+
 export default function ClientProfile({ clientId }: { clientId: number }) {
   const [, navigate] = useLocation();
   const utils = trpc.useUtils();
@@ -57,6 +115,8 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
   const [notes, setNotes] = useState("");
   const [notesDirty, setNotesDirty] = useState(false);
   const [editing, setEditing] = useState(false);
+  // Client emails are optional and hidden unless the coach chooses to show them.
+  const [showEmail, setShowEmail] = useState(false);
   const [editForm, setEditForm] = useState({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "", focusLift: "" });
 
   useEffect(() => {
@@ -171,7 +231,11 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
             <p className="mt-1.5 text-sm text-soft">
               {client.goal} · {client.experienceLevel} · {client.daysPerWeek} sessions/week
             </p>
-            {client.email && <p className="mt-1 text-xs text-soft">{client.email}</p>}
+            {client.email && (
+              <button type="button" onClick={() => setShowEmail(value => !value)} className="mt-1 text-xs text-soft hover:text-foreground">
+                {showEmail ? client.email : "Email on file · show"}
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <button
@@ -214,16 +278,22 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
 
         {editing && (
           <form className="mt-4 border-t border-border pt-4" onSubmit={event => { event.preventDefault(); updateClient.mutate({ clientId: client.id, data: { ...editForm, focusLift: editForm.focusLift.trim() || undefined } }); }}>
+            <p className="mb-3 rounded-xl border border-lime/25 bg-lime-soft px-3 py-2 text-xs leading-relaxed text-soft">{BETA_DATA_NOTICE}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {(["name", "email", "goal", "equipment", "focusLift", "injuriesNotes"] as const).map(key => (
+              {(["name", ...(showEmail || editForm.email ? (["email"] as const) : []), "goal", "equipment", "focusLift", "injuriesNotes"] as const).map(key => (
                 <label key={key} className={key === "injuriesNotes" ? "sm:col-span-2" : ""}>
-                  <span className="label-caps">{key === "injuriesNotes" ? "Injuries / notes" : key === "focusLift" ? "Key lift (feeds the progress chart)" : key}</span>
+                  <span className="label-caps">{key === "injuriesNotes" ? "Injuries / notes" : key === "focusLift" ? "Key lift (feeds the progress chart)" : key === "name" ? "First name or initials" : key === "email" ? "Email (optional)" : key}</span>
                   <input className="field mt-1.5" placeholder={key === "focusLift" ? "e.g. Back squat" : undefined} value={editForm[key]} onChange={event => setEditForm(current => ({ ...current, [key]: event.target.value }))} />
                 </label>
               ))}
               <label><span className="label-caps">Experience</span><select className="field mt-1.5" value={editForm.experienceLevel} onChange={event => setEditForm(current => ({ ...current, experienceLevel: event.target.value }))}>{["Beginner", "Intermediate", "Advanced"].map(level => <option key={level}>{level}</option>)}</select></label>
               <label><span className="label-caps">Days / week</span><select className="field mt-1.5" value={editForm.daysPerWeek} onChange={event => setEditForm(current => ({ ...current, daysPerWeek: Number(event.target.value) }))}>{[1, 2, 3, 4, 5, 6, 7].map(days => <option key={days} value={days}>{days}</option>)}</select></label>
             </div>
+            {!showEmail && !editForm.email && (
+              <button type="button" onClick={() => setShowEmail(true)} className="mt-3 text-xs font-semibold text-soft hover:text-foreground">
+                + Add an email (optional, not needed for the beta)
+              </button>
+            )}
             <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setEditing(false)} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">Cancel</button><button type="submit" disabled={updateClient.isPending} className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground">{updateClient.isPending ? "Saving…" : "Save client"}</button></div>
           </form>
         )}
@@ -544,6 +614,8 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
               </div>
             </div>
           </Card>
+
+          <DeleteClientCard clientId={client.id} clientName={client.name} />
         </div>
       </div>
     </div>
