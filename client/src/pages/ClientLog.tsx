@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/AppShell";
+import { PhotoUpload } from "@/components/PhotoUpload";
 import { shortDate } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import type { BodyweightLog, LiftLog } from "@shared/coach";
@@ -263,6 +264,16 @@ export default function ClientLog({ token }: { token: string }) {
           </button>
         </div>
       </form>
+
+      {view.data.photos.enabled && (
+        <PhotoUpload
+          token={token}
+          today={today}
+          count={view.data.photos.count}
+          max={view.data.photos.max}
+          onUploaded={refresh}
+        />
+      )}
 
       <section className="card-surface mt-4 overflow-hidden">
         <h2 className="px-4 pt-4 pb-3 text-sm font-semibold">Your last 30 days</h2>
