@@ -78,7 +78,7 @@ export function enforceLimit(kind: LimitKind, ...identifiers: Array<string | num
   if (current.count >= MAX[kind]) {
     const retryMinutes = Math.max(1, Math.ceil((current.resetAt - now) / 60000));
     throw new Error(
-      `This beta limit has been reached. Please try again in about ${retryMinutes} minutes.`
+      `You've reached the limit for now. Please try again in about ${retryMinutes} minute${retryMinutes === 1 ? "" : "s"}.`
     );
   }
   current.count += 1;

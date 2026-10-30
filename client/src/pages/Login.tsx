@@ -1,9 +1,10 @@
 import { BrandMark } from "@/components/AppShell";
 import { useCoach } from "@/hooks/useCoach";
 import { trpc } from "@/lib/trpc";
-import { BETA_DATA_NOTICE, MIN_PASSWORD_LENGTH } from "@shared/const";
+import { LegalLinks } from "@/components/LegalLinks";
+import { BETA_DATA_NOTICE, MIN_PASSWORD_LENGTH, SUPPORT_EMAIL } from "@shared/const";
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 
 type Mode = "login" | "signup";
 
@@ -205,7 +206,13 @@ export default function Login() {
               </button>
             </form>
 
-            <p className="mt-5 text-center text-xs text-soft">Private beta access is invite-only. Ask Jay for a single-use code.</p>
+            <p className="mt-5 text-center text-xs text-soft">
+              Private beta access is invite-only. Email <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-lime">{SUPPORT_EMAIL}</a> for a single-use code.
+            </p>
+            <p className="mt-2 text-center text-xs text-soft">
+              Forgot your password? <Link href="/support" className="font-semibold text-lime">Get help</Link>
+            </p>
+            <LegalLinks className="mt-4" />
           </div>
         </section>
       </div>

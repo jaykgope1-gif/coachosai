@@ -187,7 +187,8 @@ describe("coach photo access", () => {
     expect(image.status).toBe(200);
     expect(image.headers.get("cache-control")).toBe("private, no-store");
     const tampered = new URL(link);
-    tampered.searchParams.set("sig", "x" + link.searchParams.get("sig")!.slice(1));
+    const sig = link.searchParams.get("sig")!;
+    tampered.searchParams.set("sig", (sig[0] === "x" ? "y" : "x") + sig.slice(1)); // always a different signature
     expect((await fetch(tampered)).status).toBe(403);
   });
 

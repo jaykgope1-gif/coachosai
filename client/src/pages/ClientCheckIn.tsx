@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/AppShell";
+import { LegalLinks } from "@/components/LegalLinks";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { CheckCircle2, Loader2 } from "lucide-react";
@@ -127,8 +128,8 @@ export default function ClientCheckIn({ token }: { token: string }) {
           Five quick questions, {clientName.split(" ")[0]}.
         </h1>
         <p className="mt-2 text-sm text-soft">
-          It takes about a minute. Your answers go straight to your coach — you'll hit{" "}
-          {daysPerWeek} sessions this week.
+          It takes about a minute. Your answers go straight to your coach. Your plan has {daysPerWeek}{" "}
+          {daysPerWeek === 1 ? "session" : "sessions"} a week.
         </p>
         <Link href={`/log/${token}`} className="mt-3 inline-block text-sm font-semibold text-lime">
           Log your weight and lifts instead →
@@ -274,6 +275,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
         <p className="pb-6 text-center text-[11px] text-soft">
           CoachOS AI (Beta) · your coach reads a short AI summary of this, never a robot reply.
         </p>
+        <LegalLinks className="pb-6" />
       </form>
     </div>
   );

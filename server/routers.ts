@@ -539,7 +539,12 @@ export const appRouter = router({
           };
         } catch (error) {
           if (error instanceof AiUnavailableError) {
-            throw new TRPCError({ code: "BAD_GATEWAY", message: error.message });
+            // The technical reason is in the server log; the coach gets a next step.
+            throw new TRPCError({
+              code: "BAD_GATEWAY",
+              message: "The AI couldn't write a draft right now. Please try again in a minute.",
+              cause: error,
+            });
           }
           throw error;
         }
@@ -599,7 +604,11 @@ export const appRouter = router({
           };
         } catch (error) {
           if (error instanceof AiUnavailableError) {
-            throw new TRPCError({ code: "BAD_GATEWAY", message: error.message });
+            throw new TRPCError({
+              code: "BAD_GATEWAY",
+              message: "The AI couldn't summarise this check-in right now. The answers are safe; please try again in a minute.",
+              cause: error,
+            });
           }
           throw error;
         }

@@ -101,6 +101,77 @@ function RosterRow({ client }: { client: ClientSummary }) {
   );
 }
 
+const FIRST_STEPS_DISMISSED_KEY = "coachos.firstStepsDismissed";
+
+/**
+ * A short checklist for new coaches. Steps tick themselves from real data
+ * where possible; the coach can hide it once they're set up.
+ */
+function FirstSteps({ clients }: { clients: ClientSummary[] }) {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(FIRST_STEPS_DISMISSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const realClients = clients.filter(client => !client.isSample);
+  const steps = [
+    { done: realClients.length > 0, title: "Add your first client", detail: "Dashboard → Add client. First name or initials only." },
+    {
+      done: realClients.some(client => client.lastCheckInAt),
+      title: "Send their check-in link",
+      detail: "Open the client → Copy check-in link, and send it to them. Their answers arrive in Check-ins with an AI summary.",
+    },
+    {
+      done: false,
+      title: "Build a program draft",
+      detail: "Open the client → Build a program. It's an AI draft for you to review and edit before you send anything.",
+    },
+    { done: false, title: "Share their training log link", detail: "Open the client → Copy training log link, so they can log weight and lifts." },
+    { done: false, title: "Set your own password", detail: "If you were given a temporary password, change it in Account settings." },
+  ];
+  if (hidden) return null;
+  const hide = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(FIRST_STEPS_DISMISSED_KEY, "1");
+    } catch {
+      // Private browsing may block storage; hiding still works for this visit.
+    }
+  };
+
+  return (
+    <section className="card-surface animate-rise p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold">First steps</h2>
+        <button type="button" onClick={hide} className="text-xs font-semibold text-soft hover:text-foreground">
+          Hide this
+        </button>
+      </div>
+      <ol className="mt-3 space-y-2.5">
+        {steps.map((step, index) => (
+          <li key={step.title} className="flex gap-3">
+            <span
+              className={cn(
+                "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                step.done ? "bg-lime text-lime-foreground" : "border border-border text-soft"
+              )}
+              aria-label={step.done ? "Done" : `Step ${index + 1}`}
+            >
+              {step.done ? "✓" : index + 1}
+            </span>
+            <span className="min-w-0">
+              <span className={cn("block text-sm font-medium", step.done && "text-soft line-through")}>{step.title}</span>
+              <span className="block text-xs text-soft">{step.detail}</span>
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 export default function Dashboard() {
   const { coach } = useCoach();
   const [, navigate] = useLocation();
@@ -175,7 +246,7 @@ export default function Dashboard() {
       <header className="animate-rise">
         <div className="pulse-rule mb-4" />
         <h1 className="text-2xl font-semibold sm:text-[28px]">
-          {clients.length} clients.{" "}
+          {clients.length} {clients.length === 1 ? "client" : "clients"}.{" "}
           {alerts.length === 0 ? (
             <span className="text-lime">Everyone is on track.</span>
           ) : (
@@ -186,14 +257,16 @@ export default function Dashboard() {
         </h1>
         <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-soft">
           <span>Good to see you, {firstName}.</span>
-          <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold">
-            Sample data
-          </span>
-          <span className="text-[11px]">
-            Example clients for the beta — not real people or results.
-          </span>
+          {clients.some(client => client.isSample) && (
+            <>
+              <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold">Sample data</span>
+              <span className="text-[11px]">Example clients for the beta — not real people or results.</span>
+            </>
+          )}
         </p>
       </header>
+
+      <FirstSteps clients={clients} />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <MetricCard
@@ -307,7 +380,8 @@ export default function Dashboard() {
           <div className="border-t border-border px-4 py-8 text-center">
             <p className="text-sm font-semibold">No clients yet</p>
             <p className="mt-1 text-sm text-soft">
-              This roster is empty. Sign up again to reload the example clients.
+              Click <strong className="text-foreground">Add client</strong> above to add your first one. Use a first name or
+              initials only.
             </p>
           </div>
         ) : (

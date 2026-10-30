@@ -202,8 +202,8 @@ export default function CheckIns() {
         <div className="pulse-rule mb-4" />
         <h1 className="text-2xl font-semibold sm:text-[28px]">Check-ins</h1>
         <p className="mt-2 text-sm text-soft">
-          {checkIns.length} submissions. Every one is summarised into two lines with a flag if
-          something needs you.
+          {checkIns.length} {checkIns.length === 1 ? "submission" : "submissions"}. Every one is summarised into two lines
+          with a flag if something needs you.
         </p>
       </header>
 

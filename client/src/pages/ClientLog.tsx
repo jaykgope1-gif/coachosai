@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/AppShell";
+import { LegalLinks } from "@/components/LegalLinks";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { shortDate } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
@@ -321,7 +322,8 @@ export default function ClientLog({ token }: { token: string }) {
           Weekly check-in →
         </Link>
       </p>
-      <p className="mt-3 pb-6 text-center text-[11px] text-soft">CoachOS AI (Beta) · only you and your coach see this log.</p>
+      <p className="mt-3 text-center text-[11px] text-soft">CoachOS AI (Beta) · only you and your coach see this log.</p>
+      <LegalLinks className="mt-3 pb-6" />
     </div>
   );
 }

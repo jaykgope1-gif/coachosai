@@ -14,6 +14,14 @@ export const DEMO_COACH_EMAIL = "coach@coachos.ai";
 export const DEMO_COACH_NAME = "Jay Mercer";
 export const INVITE_CODE_ENV = "COACHOS_INVITE_CODE";
 export const CHECKIN_HONEYPOT_FIELD = "website";
+/**
+ * The one place to change the support contact: it appears on the Support,
+ * Privacy and Terms pages and in error messages.
+ */
+export const SUPPORT_EMAIL = "jaydenkgope@gmail.com";
+/** Shown on the Terms and Privacy pages; update whenever their wording changes. */
+export const LEGAL_LAST_UPDATED = "30 October 2026 (draft)";
+
 /** Shown wherever coaches enter client details during the beta. */
 export const BETA_DATA_NOTICE =
   "Beta: please use first names or initials only. No surnames, phone numbers, emails, ID numbers or medical details.";

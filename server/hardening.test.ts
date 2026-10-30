@@ -55,7 +55,7 @@ describe("rate limits", () => {
   beforeEach(() => resetLimitsForTests());
   it("stops repeated public submissions", () => {
     for (let i = 0; i < 5; i++) enforceLimit("publicSubmit", "token-a", "ip-a");
-    expect(() => enforceLimit("publicSubmit", "token-a", "ip-a")).toThrow(/beta limit/);
+    expect(() => enforceLimit("publicSubmit", "token-a", "ip-a")).toThrow(/reached the limit for now/);
   });
 });
 

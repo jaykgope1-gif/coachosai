@@ -110,6 +110,6 @@ describe("client logging link", () => {
     vi.mocked(db.countClientEntriesToday).mockResolvedValue(0);
     resetLimitsForTests();
     for (let i = 0; i < 60; i++) await caller().clientLogs.logLift({ token, entry: lift() });
-    await expect(caller().clientLogs.logLift({ token, entry: lift() })).rejects.toThrow(/limit has been reached/);
+    await expect(caller().clientLogs.logLift({ token, entry: lift() })).rejects.toThrow(/reached the limit for now/);
   });
 });

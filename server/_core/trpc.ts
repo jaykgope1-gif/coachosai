@@ -1,4 +1,4 @@
-import { UNAUTHED_ERR_MSG } from "@shared/const";
+import { SUPPORT_EMAIL, UNAUTHED_ERR_MSG } from "@shared/const";
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
@@ -6,6 +6,19 @@ import { requestIp } from "../limits";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
+  /**
+   * Unexpected server failures (bugs, database outages) reach the screen as a
+   * clear next step instead of a technical message; the details stay in the
+   * server log (see errorLog.ts).
+   */
+  errorFormatter({ shape, error }) {
+    if (error.code !== "INTERNAL_SERVER_ERROR") return shape;
+    return {
+      ...shape,
+      message: `Something went wrong on our side. Please try again in a minute; if it keeps happening, email ${SUPPORT_EMAIL}.`,
+      data: { ...shape.data, stack: undefined },
+    };
+  },
 });
 
 export const router = t.router;

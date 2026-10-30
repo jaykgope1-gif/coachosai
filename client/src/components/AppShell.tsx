@@ -3,6 +3,7 @@ import { initials } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@shared/const";
+import { LegalLinks } from "./LegalLinks";
 import { FileText, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, UsersRound, Wand2, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
@@ -154,6 +155,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             Account settings
           </Link>
         </div>
+        <LegalLinks className="mt-3" />
       </aside>
 
       {/* Mobile header */}
@@ -176,6 +178,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="lg:pl-[248px]">
         <div className="mx-auto w-full max-w-[1160px] px-4 pt-5 pb-28 sm:px-6 lg:px-8 lg:pt-10 lg:pb-14">
           {children}
+          <LegalLinks className="mt-10 lg:hidden" />
         </div>
       </main>
 

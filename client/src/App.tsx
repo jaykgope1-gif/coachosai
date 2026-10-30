@@ -10,6 +10,7 @@ import ClientCheckIn from "@/pages/ClientCheckIn";
 import ClientLog from "@/pages/ClientLog";
 import ClientProfile from "@/pages/ClientProfile";
 import Dashboard from "@/pages/Dashboard";
+import { PrivacyPage, SupportPage, TermsPage } from "@/pages/Legal";
 import Login from "@/pages/Login";
 import NotFound from "@/pages/NotFound";
 import ProgramBuilder from "@/pages/ProgramBuilder";
@@ -121,6 +122,10 @@ function Router() {
       <Route path="/program/:token">
         {params => <ProgramShare token={params.token} />}
       </Route>
+      {/* Public: terms, privacy and support. */}
+      <Route path="/terms" component={TermsPage} />
+      <Route path="/privacy" component={PrivacyPage} />
+      <Route path="/support" component={SupportPage} />
       <Route component={NotFound} />
     </Switch>
   );
