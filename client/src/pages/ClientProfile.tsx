@@ -1,4 +1,5 @@
 import { ProgressChart } from "@/components/coach/ProgressChart";
+import { ProgressPhotos } from "@/components/coach/ProgressPhotos";
 import { StatusPill } from "@/components/coach/StatusPill";
 import { flagLabel, relativeDays, shortDate } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
@@ -335,6 +336,8 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
               </ul>
             )}
           </Card>
+
+          <ProgressPhotos clientId={client.id} />
 
           <Card
             title="Workout history"
