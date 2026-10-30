@@ -1,11 +1,14 @@
 import {
   boolean,
   customType,
+  decimal,
+  index,
   int,
   mysqlEnum,
   mysqlTable,
   text,
   timestamp,
+  uniqueIndex,
   varchar,
 } from "drizzle-orm/mysql-core";
 import type { CheckInAnswers, ProgramDay, ProgressPoint } from "../shared/coach";
@@ -26,6 +29,25 @@ const json = <T>(name: string) =>
     dataType: () => "json",
     toDriver: value => JSON.stringify(value),
     fromDriver: value => parseJsonColumn<T>(value),
+  })(name);
+
+/** Formats a DATE column value as YYYY-MM-DD without shifting it across time zones. */
+export function toDateOnly(value: unknown): string {
+  if (value instanceof Date) {
+    // mysql2 builds DATE values at local midnight, so read the local parts.
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    const day = String(value.getDate()).padStart(2, "0");
+    return `${value.getFullYear()}-${month}-${day}`;
+  }
+  return String(value).slice(0, 10);
+}
+
+/** A calendar day ("2026-10-30") stored as SQL DATE, read back as the same string. */
+const dateOnly = (name: string) =>
+  customType<{ data: string; driverData: string }>({
+    dataType: () => "date",
+    toDriver: value => value,
+    fromDriver: value => toDateOnly(value),
   })(name);
 
 /**
@@ -138,6 +160,38 @@ export const feedback = mysqlTable("feedback", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+/**
+ * Client self-logging via their private link. One bodyweight entry per client
+ * per day: logging again that day replaces it.
+ */
+export const bodyweightLogs = mysqlTable(
+  "bodyweightLogs",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    clientId: int("clientId").notNull(),
+    loggedOn: dateOnly("loggedOn").notNull(),
+    weightKg: decimal("weightKg", { precision: 5, scale: 1, mode: "number" }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [uniqueIndex("bodyweightLogs_client_day").on(table.clientId, table.loggedOn)]
+);
+
+export const liftLogs = mysqlTable(
+  "liftLogs",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    clientId: int("clientId").notNull(),
+    loggedOn: dateOnly("loggedOn").notNull(),
+    exercise: varchar("exercise", { length: 80 }).notNull(),
+    sets: int("sets").notNull(),
+    reps: int("reps").notNull(),
+    weightKg: decimal("weightKg", { precision: 5, scale: 1, mode: "number" }).notNull(),
+    note: varchar("note", { length: 200 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("liftLogs_client_day").on(table.clientId, table.loggedOn)]
+);
+
 export type Coach = typeof coaches.$inferSelect;
 export type BetaInviteRow = typeof betaInvites.$inferSelect;
 export type ClientRow = typeof clients.$inferSelect;
@@ -145,3 +199,5 @@ export type CheckInRow = typeof checkIns.$inferSelect;
 export type ProgramRow = typeof programs.$inferSelect;
 export type WorkoutSessionRow = typeof workoutSessions.$inferSelect;
 export type FeedbackRow = typeof feedback.$inferSelect;
+export type BodyweightLogRow = typeof bodyweightLogs.$inferSelect;
+export type LiftLogRow = typeof liftLogs.$inferSelect;

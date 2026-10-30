@@ -1,15 +1,19 @@
-import { and, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
+  bodyweightLogs,
   checkIns,
   clients,
   coachNotes,
   coaches,
   betaInvites,
   feedback,
+  liftLogs,
   programs,
   workoutSessions,
+  type BodyweightLogRow,
+  type LiftLogRow,
   type CheckInRow,
   type ClientRow,
   type BetaInviteRow,
@@ -17,6 +21,8 @@ import {
   type ProgramRow,
 } from "../drizzle/schema";
 import type {
+  BodyweightLog,
+  LiftLog,
   CheckInAnswers,
   CheckInFlag,
   CheckInRecord,
@@ -28,6 +34,7 @@ import type {
   SavedProgram,
 } from "@shared/coach";
 import { isSummaryPending } from "@shared/coach";
+import { isWithinEditWindow, todayIso, type BodyweightInput, type LiftInput } from "./logs";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -513,6 +520,7 @@ export async function deleteSampleClients(coachId: number): Promise<number> {
   await db.delete(workoutSessions).where(inArray(workoutSessions.clientId, ids));
   await db.delete(programs).where(inArray(programs.clientId, ids));
   await db.delete(coachNotes).where(inArray(coachNotes.clientId, ids));
+  await deleteLogsForClients(ids);
   await db.delete(clients).where(inArray(clients.id, ids));
   return ids.length;
 }
@@ -728,6 +736,152 @@ export async function listProgramsForClient(
     .where(eq(programs.clientId, clientId))
     .orderBy(desc(programs.updatedAt));
   return rows.map(r => toSavedProgram(r, client.name));
+}
+
+/* --------------------------------------------------------- client self-logging */
+
+function toBodyweightLog(row: BodyweightLogRow, now = new Date()): BodyweightLog {
+  return {
+    id: row.id,
+    loggedOn: row.loggedOn,
+    weightKg: Number(row.weightKg),
+    createdAt: new Date(row.createdAt).toISOString(),
+    editable: isWithinEditWindow(row.createdAt, now),
+  };
+}
+
+function toLiftLog(row: LiftLogRow, now = new Date()): LiftLog {
+  return {
+    id: row.id,
+    loggedOn: row.loggedOn,
+    exercise: row.exercise,
+    sets: row.sets,
+    reps: row.reps,
+    weightKg: Number(row.weightKg),
+    note: row.note,
+    createdAt: new Date(row.createdAt).toISOString(),
+    editable: isWithinEditWindow(row.createdAt, now),
+  };
+}
+
+/** A client's own logs on or after a date (YYYY-MM-DD), newest first. */
+export async function listClientLogs(
+  clientId: number,
+  sinceIso: string,
+  limit = 400
+): Promise<{ bodyweights: BodyweightLog[]; lifts: LiftLog[] }> {
+  const db = await requireDb();
+  const [weights, lifts] = await Promise.all([
+    db
+      .select()
+      .from(bodyweightLogs)
+      .where(and(eq(bodyweightLogs.clientId, clientId), gte(bodyweightLogs.loggedOn, sinceIso)))
+      .orderBy(desc(bodyweightLogs.loggedOn), desc(bodyweightLogs.id))
+      .limit(limit),
+    db
+      .select()
+      .from(liftLogs)
+      .where(and(eq(liftLogs.clientId, clientId), gte(liftLogs.loggedOn, sinceIso)))
+      .orderBy(desc(liftLogs.loggedOn), desc(liftLogs.id))
+      .limit(limit),
+  ]);
+  const now = new Date();
+  return { bodyweights: weights.map(row => toBodyweightLog(row, now)), lifts: lifts.map(row => toLiftLog(row, now)) };
+}
+
+/** Entries this client created today (both kinds), for the daily cap. */
+export async function countClientEntriesToday(clientId: number): Promise<number> {
+  const db = await requireDb();
+  const startOfDay = new Date(`${todayIso()}T00:00:00`);
+  const [weights, lifts] = await Promise.all([
+    db
+      .select({ value: sql<number>`count(*)` })
+      .from(bodyweightLogs)
+      .where(and(eq(bodyweightLogs.clientId, clientId), gte(bodyweightLogs.createdAt, startOfDay))),
+    db
+      .select({ value: sql<number>`count(*)` })
+      .from(liftLogs)
+      .where(and(eq(liftLogs.clientId, clientId), gte(liftLogs.createdAt, startOfDay))),
+  ]);
+  return Number(weights[0]?.value ?? 0) + Number(lifts[0]?.value ?? 0);
+}
+
+/** Logging bodyweight again on the same day replaces that day's entry. */
+export async function upsertBodyweight(clientId: number, input: BodyweightInput): Promise<void> {
+  const db = await requireDb();
+  await db
+    .insert(bodyweightLogs)
+    .values({ clientId, loggedOn: input.loggedOn, weightKg: input.weightKg })
+    .onDuplicateKeyUpdate({ set: { weightKg: input.weightKg, createdAt: new Date() } });
+}
+
+export async function addLift(clientId: number, input: LiftInput): Promise<number> {
+  const db = await requireDb();
+  const [result] = await db
+    .insert(liftLogs)
+    .values({ clientId, ...input })
+    .$returningId();
+  return result.id;
+}
+
+/**
+ * Client-side edit: only the client's own entry, and only inside the edit
+ * window. Returns false when the entry is missing, someone else's, or locked.
+ */
+export async function updateClientLift(clientId: number, liftId: number, input: LiftInput): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(liftLogs)
+    .where(and(eq(liftLogs.id, liftId), eq(liftLogs.clientId, clientId)))
+    .limit(1);
+  if (!rows[0] || !isWithinEditWindow(rows[0].createdAt)) return false;
+  await db.update(liftLogs).set(input).where(and(eq(liftLogs.id, liftId), eq(liftLogs.clientId, clientId)));
+  return true;
+}
+
+export async function deleteClientLog(
+  clientId: number,
+  kind: "bodyweight" | "lift",
+  id: number
+): Promise<boolean> {
+  const db = await requireDb();
+  const table = kind === "bodyweight" ? bodyweightLogs : liftLogs;
+  const rows = await db
+    .select({ createdAt: table.createdAt })
+    .from(table)
+    .where(and(eq(table.id, id), eq(table.clientId, clientId)))
+    .limit(1);
+  if (!rows[0] || !isWithinEditWindow(rows[0].createdAt)) return false;
+  await db.delete(table).where(and(eq(table.id, id), eq(table.clientId, clientId)));
+  return true;
+}
+
+/** Coach-side delete: any age, but only for a client on this coach's roster. */
+export async function deleteLogAsCoach(
+  coachId: number,
+  kind: "bodyweight" | "lift",
+  id: number
+): Promise<boolean> {
+  const db = await requireDb();
+  const table = kind === "bodyweight" ? bodyweightLogs : liftLogs;
+  const rows = await db
+    .select({ id: table.id })
+    .from(table)
+    .innerJoin(clients, eq(clients.id, table.clientId))
+    .where(and(eq(table.id, id), eq(clients.coachId, coachId)))
+    .limit(1);
+  if (!rows[0]) return false;
+  await db.delete(table).where(eq(table.id, id));
+  return true;
+}
+
+/** Removes every self-logged entry for these clients (used whenever clients are deleted). */
+export async function deleteLogsForClients(clientIds: number[]): Promise<void> {
+  if (clientIds.length === 0) return;
+  const db = await requireDb();
+  await db.delete(bodyweightLogs).where(inArray(bodyweightLogs.clientId, clientIds));
+  await db.delete(liftLogs).where(inArray(liftLogs.clientId, clientIds));
 }
 
 /* ------------------------------------------------------------------- roster stats */

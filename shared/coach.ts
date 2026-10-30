@@ -65,10 +65,33 @@ export type ProgramDraft = {
   coachNotes: string;
 };
 
+/** One week on the progress chart. A value is null when nothing was logged for it that week. */
 export type ProgressPoint = {
   label: string;
+  weightKg: number | null;
+  liftKg: number | null;
+};
+
+/** A bodyweight entry as shown to the client (their own) and the coach. */
+export type BodyweightLog = {
+  id: number;
+  loggedOn: string;
   weightKg: number;
-  liftKg: number;
+  createdAt: string;
+  /** True while the client may still edit or delete it via their link. */
+  editable: boolean;
+};
+
+export type LiftLog = {
+  id: number;
+  loggedOn: string;
+  exercise: string;
+  sets: number;
+  reps: number;
+  weightKg: number;
+  note: string | null;
+  createdAt: string;
+  editable: boolean;
 };
 
 export type ClientSummary = {

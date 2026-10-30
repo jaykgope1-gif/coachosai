@@ -36,6 +36,13 @@
       "when": 1792345580711,
       "tag": "0004_magenta_talkback",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1793365372496,
+      "tag": "0005_client_self_logging",
+      "breakpoints": true
     }
   ]
 }

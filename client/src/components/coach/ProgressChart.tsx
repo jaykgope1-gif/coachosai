@@ -25,7 +25,10 @@ export function ProgressChart({
 }) {
   const [metric, setMetric] = useState<Metric>("weight");
   const isLift = metric === "lift";
-  const values = points.map(point => (isLift ? point.liftKg : point.weightKg));
+  // Weeks with nothing logged for this metric are null: skip them in the totals.
+  const values = points
+    .map(point => (isLift ? point.liftKg : point.weightKg))
+    .filter((value): value is number => value !== null);
   const first = values[0] ?? 0;
   const last = values[values.length - 1] ?? 0;
   const delta = last - first;
@@ -68,7 +71,7 @@ export function ProgressChart({
             }
           >
             {delta >= 0 ? "+" : ""}
-            {delta.toFixed(1)} {unit} over {points.length} weeks
+            {delta.toFixed(1)} {unit} over {values.length} weeks
           </div>
         </div>
       </div>
@@ -114,6 +117,7 @@ export function ProgressChart({
               stroke="#C6FF3D"
               strokeWidth={2}
               fill="url(#limeFill)"
+              connectNulls
               dot={{ r: 2.5, fill: "#C6FF3D", strokeWidth: 0 }}
               activeDot={{ r: 4, fill: "#C6FF3D", strokeWidth: 0 }}
             />
