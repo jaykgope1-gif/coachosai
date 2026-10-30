@@ -123,7 +123,16 @@ export type ClientDetail = ClientSummary & {
   sessionsCompleted: number;
   startedOn: string;
   checkInToken: string;
+  /** From the client's own logs when they have any; otherwise the stored sample series. */
   progress: ProgressPoint[];
+  /** Self-logged entries, newest first (last 180 days). */
+  bodyweightLogs: BodyweightLog[];
+  liftLogs: LiftLog[];
+  /** Most recent day the client logged anything, YYYY-MM-DD. */
+  lastLoggedOn: string | null;
+  latestBodyweightKg: number | null;
+  /** Heaviest weight in the most recent log of the key lift. */
+  latestFocusLiftKg: number | null;
   sessions: {
     id: number;
     performedAt: string;

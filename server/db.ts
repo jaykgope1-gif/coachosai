@@ -34,7 +34,18 @@ import type {
   SavedProgram,
 } from "@shared/coach";
 import { isSummaryPending } from "@shared/coach";
-import { isWithinEditWindow, todayIso, type BodyweightInput, type LiftInput } from "./logs";
+import {
+  buildProgressFromLogs,
+  isWithinEditWindow,
+  sameExercise,
+  shiftIsoDays,
+  todayIso,
+  type BodyweightInput,
+  type LiftInput,
+} from "./logs";
+
+/** How much self-logged history the coach's client profile loads. */
+const COACH_LOG_HISTORY_DAYS = 180;
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
@@ -433,6 +444,11 @@ export async function getClientDetail(
   const aggregates = await loadAggregates([clientId]);
   const summary = toSummary(row, aggregates.get(clientId)!);
   const sessions = weeklySessions(row, aggregates.get(clientId)!.latestSessionsCompleted);
+  const logs = await listClientLogs(clientId, shiftIsoDays(todayIso(), -COACH_LOG_HISTORY_DAYS));
+  const hasLogs = logs.bodyweights.length > 0 || logs.lifts.length > 0;
+  const focusLiftLog = logs.lifts.find(lift => sameExercise(lift.exercise, row.focusLift));
+  const lastLoggedOn =
+    [logs.bodyweights[0]?.loggedOn, logs.lifts[0]?.loggedOn].filter(Boolean).sort().pop() ?? null;
   const assigned = programRows.find(p => p.status === "assigned") ?? null;
   const draft = programRows.find(p => p.status === "draft") ?? null;
 
@@ -445,7 +461,18 @@ export async function getClientDetail(
     sessionsCompleted: sessions.completed,
     startedOn: new Date(row.startedOn).toISOString(),
     checkInToken: row.checkInToken,
-    progress: row.progress,
+    progress: hasLogs ? buildProgressFromLogs(logs.bodyweights, logs.lifts, row.focusLift) : row.progress,
+    bodyweightLogs: logs.bodyweights,
+    liftLogs: logs.lifts,
+    lastLoggedOn,
+    latestBodyweightKg: logs.bodyweights[0]?.weightKg ?? null,
+    latestFocusLiftKg: focusLiftLog
+      ? Math.max(
+          ...logs.lifts
+            .filter(lift => lift.loggedOn === focusLiftLog.loggedOn && sameExercise(lift.exercise, row.focusLift))
+            .map(lift => lift.weightKg)
+        )
+      : null,
     sessions: sessionRows.map(s => ({
       id: s.id,
       performedAt: new Date(s.performedAt).toISOString(),
@@ -471,6 +498,7 @@ export type ClientInput = {
   daysPerWeek: number;
   equipment: string;
   injuriesNotes: string;
+  focusLift?: string;
 };
 
 export async function createClient(coachId: number, input: ClientInput): Promise<number> {
@@ -479,7 +507,7 @@ export async function createClient(coachId: number, input: ClientInput): Promise
     coachId,
     ...input,
     email: input.email.trim() || null,
-    focusLift: "Key lift",
+    focusLift: input.focusLift?.trim() || "Key lift",
     startWeightKg: 0,
     currentWeightKg: 0,
     sessionsPlanned: input.daysPerWeek,

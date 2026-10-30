@@ -48,6 +48,8 @@ const clientInputSchema = z.object({
   daysPerWeek: z.number().int().min(1).max(7),
   equipment: z.string().min(1).max(255),
   injuriesNotes: z.string().max(1000),
+  /** The exercise whose logged weights feed the progress chart. */
+  focusLift: z.string().trim().min(2).max(80).optional(),
 });
 
 function limited(

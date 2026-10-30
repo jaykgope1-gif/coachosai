@@ -93,6 +93,14 @@ describe("client logging link", () => {
     await expect(caller({ id: 2 }).clientLogs.view({ token })).rejects.toThrow(/not available/);
   });
 
+  it("lets a coach delete only entries of their own clients", async () => {
+    vi.mocked(db.deleteLogAsCoach).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(await caller({ id: 1 }).clients.deleteLog({ kind: "lift", id: 3 })).toEqual({ deleted: true });
+    await expect(caller({ id: 2 }).clients.deleteLog({ kind: "lift", id: 3 })).rejects.toThrow(/not on your roster/);
+    expect(db.deleteLogAsCoach).toHaveBeenNthCalledWith(2, 2, "lift", 3);
+    await expect(caller().clients.deleteLog({ kind: "lift", id: 3 })).rejects.toThrow(/log in/i);
+  });
+
   it("stops at the daily cap and at 60 saves per hour per link", async () => {
     vi.mocked(db.countClientEntriesToday).mockResolvedValue(200);
     await expect(caller().clientLogs.logLift({ token, entry: lift() })).rejects.toThrow(/most entries/);

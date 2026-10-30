@@ -1,7 +1,7 @@
 import { ProgressChart } from "@/components/coach/ProgressChart";
 import { StatusPill } from "@/components/coach/StatusPill";
 import { flagLabel, relativeDays, shortDate } from "@/lib/format";
-import { trpc } from "@/lib/trpc";
+import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
@@ -11,7 +11,9 @@ import {
   Link2,
   NotebookPen,
   Pencil,
+  Scale,
   Target,
+  Trash2,
   Wand2,
   XCircle,
 } from "lucide-react";
@@ -49,19 +51,28 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
   const utils = trpc.useUtils();
   const detailQuery = trpc.clients.detail.useQuery(
     { clientId },
-    { enabled: Number.isFinite(clientId) }
+    { enabled: Number.isFinite(clientId), ...LIVE_QUERY_OPTIONS }
   );
   const [notes, setNotes] = useState("");
   const [notesDirty, setNotesDirty] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [editForm, setEditForm] = useState({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
+  const [editForm, setEditForm] = useState({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "", focusLift: "" });
 
   useEffect(() => {
-    if (detailQuery.data && !notesDirty) {
+    // Don't overwrite the form while the coach is editing; the profile refreshes every minute.
+    if (detailQuery.data && !notesDirty && !editing) {
       setNotes(detailQuery.data.notes);
-      setEditForm({ name: detailQuery.data.name, email: detailQuery.data.email ?? "", goal: detailQuery.data.goal, experienceLevel: detailQuery.data.experienceLevel, daysPerWeek: detailQuery.data.daysPerWeek, equipment: detailQuery.data.equipment, injuriesNotes: detailQuery.data.injuriesNotes });
+      setEditForm({ name: detailQuery.data.name, email: detailQuery.data.email ?? "", goal: detailQuery.data.goal, experienceLevel: detailQuery.data.experienceLevel, daysPerWeek: detailQuery.data.daysPerWeek, equipment: detailQuery.data.equipment, injuriesNotes: detailQuery.data.injuriesNotes, focusLift: detailQuery.data.focusLift === "Key lift" ? "" : detailQuery.data.focusLift });
     }
-  }, [detailQuery.data, notesDirty]);
+  }, [detailQuery.data, notesDirty, editing]);
+
+  const deleteLog = trpc.clients.deleteLog.useMutation({
+    onSuccess: () => {
+      detailQuery.refetch();
+      toast.success("Log entry deleted.");
+    },
+    onError: error => toast.error(error.message),
+  });
 
   const updateClient = trpc.clients.update.useMutation({
     onSuccess: () => { setEditing(false); detailQuery.refetch(); toast.success("Client details updated."); },
@@ -80,7 +91,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
   const rotateCheckInLink = trpc.clients.rotateCheckInLink.useMutation({
     onSuccess: () => {
       detailQuery.refetch();
-      toast.success("Old check-in link revoked and a new link created.");
+      toast.success("Old check-in and training log links revoked; new links created.");
     },
     onError: error => toast.error(error.message),
   });
@@ -122,15 +133,17 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
 
   const client = detailQuery.data;
   const checkInLink = `${window.location.origin}/check-in/${client.checkInToken}`;
+  const logLink = `${window.location.origin}/log/${client.checkInToken}`;
 
-  const copyCheckInLink = async () => {
+  const copyLink = async (link: string, label: string) => {
     try {
-      await navigator.clipboard.writeText(checkInLink);
-      toast.success("Check-in link copied.");
+      await navigator.clipboard.writeText(link);
+      toast.success(`${label} copied.`);
     } catch {
       toast.error("Could not copy automatically — select the link and copy it.");
     }
   };
+  const copyCheckInLink = () => copyLink(checkInLink, "Check-in link");
   const assignedLink = client.assignedProgram?.shareToken ? `${window.location.origin}/program/${client.assignedProgram.shareToken}` : null;
   const copyAssignedLink = async () => {
     if (!assignedLink) return;
@@ -170,6 +183,14 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
             </button>
             <button
               type="button"
+              onClick={() => copyLink(logLink, "Training log link")}
+              className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground"
+            >
+              <Scale className="h-3.5 w-3.5" />
+              Copy training log link
+            </button>
+            <button
+              type="button"
               onClick={() => rotateCheckInLink.mutate({ clientId: client.id })}
               disabled={rotateCheckInLink.isPending}
               className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground disabled:opacity-60"
@@ -191,12 +212,12 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
         </div>
 
         {editing && (
-          <form className="mt-4 border-t border-border pt-4" onSubmit={event => { event.preventDefault(); updateClient.mutate({ clientId: client.id, data: editForm }); }}>
+          <form className="mt-4 border-t border-border pt-4" onSubmit={event => { event.preventDefault(); updateClient.mutate({ clientId: client.id, data: { ...editForm, focusLift: editForm.focusLift.trim() || undefined } }); }}>
             <div className="grid gap-3 sm:grid-cols-2">
-              {(["name", "email", "goal", "equipment", "injuriesNotes"] as const).map(key => (
+              {(["name", "email", "goal", "equipment", "focusLift", "injuriesNotes"] as const).map(key => (
                 <label key={key} className={key === "injuriesNotes" ? "sm:col-span-2" : ""}>
-                  <span className="label-caps">{key === "injuriesNotes" ? "Injuries / notes" : key}</span>
-                  <input className="field mt-1.5" value={editForm[key]} onChange={event => setEditForm(current => ({ ...current, [key]: event.target.value }))} />
+                  <span className="label-caps">{key === "injuriesNotes" ? "Injuries / notes" : key === "focusLift" ? "Key lift (feeds the progress chart)" : key}</span>
+                  <input className="field mt-1.5" placeholder={key === "focusLift" ? "e.g. Back squat" : undefined} value={editForm[key]} onChange={event => setEditForm(current => ({ ...current, [key]: event.target.value }))} />
                 </label>
               ))}
               <label><span className="label-caps">Experience</span><select className="field mt-1.5" value={editForm.experienceLevel} onChange={event => setEditForm(current => ({ ...current, experienceLevel: event.target.value }))}>{["Beginner", "Intermediate", "Advanced"].map(level => <option key={level}>{level}</option>)}</select></label>
@@ -206,14 +227,15 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
           </form>
         )}
 
-        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 sm:grid-cols-4">
+        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 sm:grid-cols-5">
           {[
             { label: "Adherence", value: `${client.weeklyAdherence}%` },
             { label: "Sessions done", value: `${client.sessionsCompleted}/${client.sessionsPlanned}` },
             { label: "Last check-in", value: relativeDays(client.lastCheckInAt) },
+            { label: "Last logged", value: client.lastLoggedOn ? relativeDays(client.lastLoggedOn) : "Never" },
             {
               label: client.focusLift,
-              value: `${client.currentWeightKg} kg`,
+              value: client.latestFocusLiftKg !== null ? `${client.latestFocusLiftKg} kg` : "—",
             },
           ].map(stat => (
             <div key={stat.label}>
@@ -239,8 +261,79 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
             }
           >
             <div className="px-4 py-4">
-              <ProgressChart points={client.progress} focusLift={client.focusLift} />
+              {client.progress.length === 0 ? (
+                <p className="text-sm text-soft">
+                  Nothing to chart yet. Share the client's link: their logged bodyweight and{" "}
+                  {client.focusLift === "Key lift" ? "key lift (set it under Edit client)" : client.focusLift} appear here.
+                </p>
+              ) : (
+                <ProgressChart points={client.progress} focusLift={client.focusLift} />
+              )}
             </div>
+          </Card>
+
+          <Card
+            title="Bodyweight log"
+            icon={Scale}
+            action={<span className="text-xs text-soft">Logged by the client</span>}
+          >
+            {client.bodyweightLogs.length === 0 ? (
+              <p className="px-4 py-5 text-sm text-soft">No bodyweight logged yet.</p>
+            ) : (
+              <ul className="max-h-72 overflow-y-auto">
+                {client.bodyweightLogs.map(entry => (
+                  <li key={entry.id} className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
+                    <span className="flex-1 text-sm">{shortDate(entry.loggedOn)}</span>
+                    <span className="tnum text-sm font-semibold">{entry.weightKg} kg</span>
+                    <button
+                      type="button"
+                      aria-label="Delete bodyweight entry"
+                      disabled={deleteLog.isPending}
+                      onClick={() => window.confirm("Delete this bodyweight entry?") && deleteLog.mutate({ kind: "bodyweight", id: entry.id })}
+                      className="rounded-lg p-1.5 text-soft hover:text-danger disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card
+            title="Lift log"
+            icon={Dumbbell}
+            action={<span className="text-xs text-soft">Logged by the client</span>}
+          >
+            {client.liftLogs.length === 0 ? (
+              <p className="px-4 py-5 text-sm text-soft">No lifts logged yet.</p>
+            ) : (
+              <ul className="max-h-96 overflow-y-auto">
+                {client.liftLogs.map(entry => (
+                  <li key={entry.id} className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{entry.exercise}</div>
+                      <div className="truncate text-xs text-soft">
+                        {shortDate(entry.loggedOn)}
+                        {entry.note ? ` · ${entry.note}` : ""}
+                      </div>
+                    </div>
+                    <span className="tnum shrink-0 text-sm font-semibold">
+                      {entry.sets}×{entry.reps} @ {entry.weightKg} kg
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Delete lift entry"
+                      disabled={deleteLog.isPending}
+                      onClick={() => window.confirm("Delete this lift entry?") && deleteLog.mutate({ kind: "lift", id: entry.id })}
+                      className="rounded-lg p-1.5 text-soft hover:text-danger disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Card>
 
           <Card
@@ -389,7 +482,12 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                 { term: "Tracking", detail: `${client.focusLift} and body weight` },
                 {
                   term: "Body weight",
-                  detail: `${client.startWeightKg} kg → ${client.currentWeightKg} kg`,
+                  detail:
+                    client.latestBodyweightKg !== null
+                      ? `${client.latestBodyweightKg} kg (latest log)`
+                      : client.startWeightKg > 0
+                        ? `${client.startWeightKg} kg → ${client.currentWeightKg} kg`
+                        : "Not logged yet",
                 },
                 { term: "Injuries / notes", detail: client.injuriesNotes || "None reported" },
               ].map(row => (
