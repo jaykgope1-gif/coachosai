@@ -8,7 +8,7 @@ import { serveStatic, setupVite } from "./vite";
 import { assertSessionSecret } from "./auth";
 import { coachFromRequest } from "./context";
 import { pingDb } from "../db";
-import { errorMessage, logTrpcError } from "./errorLog";
+import { alertSafe, errorMessage, logTrpcError, sendAlert } from "./errorLog";
 import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
 import { parseTrustProxy } from "../limits";
@@ -40,7 +40,12 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
 
   app.use("/admin", async (req, res, next) => {
-    const coach = await coachFromRequest(req);
+    let coach;
+    try {
+      coach = await coachFromRequest(req);
+    } catch {
+      return res.status(503).type("text/plain").send("We can't reach CoachOS's data right now. Please try again in a minute.");
+    }
     if (!coach) {
       return res.status(401).type("text/plain").send("Authentication required.");
     }
@@ -57,6 +62,7 @@ async function startServer() {
   // Uptime monitors watch this: it fails (503) when the database is unreachable.
   app.get("/api/health", async (_req, res) => {
     const database = await pingDb();
+    if (!database) void sendAlert("health", "the database is unreachable (/api/health is failing).");
     res
       .status(database ? 200 : 503)
       .set("Cache-Control", "no-store")
@@ -83,11 +89,20 @@ async function startServer() {
 
   // Last stop for errors outside tRPC (static files, admin gate, page rendering).
   app.use((error: unknown, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    // Oversized or unreadable request bodies are the sender's problem, not a server failure.
+    const bodyError = (error as { type?: string; status?: number } | null) ?? {};
+    if (bodyError.type === "entity.too.large" || bodyError.status === 413) {
+      return res.status(413).json({ error: { message: "That's too much to send in one go. Please shorten it and try again." } });
+    }
+    if (bodyError.type === "entity.parse.failed") {
+      return res.status(400).json({ error: { message: "We couldn't read that request. Please try again." } });
+    }
     console.error(
       "[Error] Unhandled request error",
       JSON.stringify({ method: req.method, path: req.path, message: errorMessage(error) }),
       error instanceof Error ? error.stack : ""
     );
+    void sendAlert(`express:${req.path}`, `${req.method} ${req.path} failed: ${alertSafe(errorMessage(error))}`);
     if (res.headersSent) return next(error);
     res.status(500).type("text/plain").send("Something went wrong. Please try again.");
   });

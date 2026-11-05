@@ -31,6 +31,11 @@ pnpm dev          # http://localhost:3000
 `pnpm check` typechecks, `pnpm test` runs the tests, `pnpm build` produces the production bundle
 and `pnpm start` runs it (Express serves `dist/public`).
 
+`pnpm test:db` runs the data-isolation tests against a real database: `TEST_DATABASE_URL`, or your
+`DATABASE_URL` with `_test` added to the database name (create it first, e.g.
+`CREATE DATABASE coachos_test`). It refuses any database whose name doesn't end in `_test`, applies
+the migrations, and removes everything it adds. Run it before every deploy.
+
 **Hosting:** see [DEPLOY.md](DEPLOY.md) (hosting choice, production settings, backups and a
 test restore) and [FIRST_RUN_CHECKLIST.md](FIRST_RUN_CHECKLIST.md). The Docker image applies
 migrations on start (`node scripts/migrate.mjs`, also `pnpm db:migrate:prod`), and the admin
@@ -55,6 +60,7 @@ Put these in `.env` locally (never commit it) or in your host's settings in prod
 | `COACHOS_MODEL` | Optional. Gemini model name; default `gemini-3-flash-preview`. |
 | `AI_PRICE_INPUT_PER_MILLION`, `AI_PRICE_OUTPUT_PER_MILLION` | Optional. US$ per million tokens used for the cost estimate on Admin → AI usage (defaults 0.50 and 3.00). |
 | `AI_DAILY_CALL_LIMIT` | Optional. Most model calls per day across all coaches, retries included (default 600). When reached, AI pauses until midnight; check-ins are still saved. |
+| `ALERT_WEBHOOK_URL` | Optional. A Slack or Discord "incoming webhook" address. Unexpected errors and a failing database health check post a short note there (at most one per kind every 15 minutes; never client details or request contents). |
 
 ### Optional
 
@@ -97,8 +103,16 @@ Admin → AI usage.
 - Public program links show the program, the client's first name and goal, and the coach's name —
   never coach notes.
 - Sign-up requires a valid, single-use invite; signing up with an existing email doesn't use it.
-- Sessions can be ended everywhere (password change, founder reset, "Log out of all devices").
-- Public check-ins are saved before summarising, so an AI outage never loses answers.
-- Unexpected errors are logged on the server and shown to users as a next step.
+- Sessions last 7 days. "Log out" ends that session on the server; password change, founder reset
+  and "Log out of all devices" end every session. Logins are limited per IP (10 per 15 minutes)
+  and per account (20 per hour).
+- Public check-ins are saved and answered at once; the AI summary is written in the background, so
+  an AI outage never loses answers or keeps the client waiting. Identical answers sent again within
+  30 minutes are ignored. The client's form keeps unsent answers on their phone.
+- Check-ins are flagged by fixed rules (pain reported, energy or sleep 2/5 or lower, under 70% of
+  planned sessions) as well as by the AI; the rules can raise a flag the AI didn't, never lower one.
+- If the database is unreachable, coaches see "can't connect, still logged in" rather than the login page.
+- Unexpected errors are logged on the server (and alerted via `ALERT_WEBHOOK_URL` if set) and shown
+  to users as a next step; input mistakes get a plain-English message.
 - The rate limiter is in memory for this single-container beta; a multi-instance launch should
   move it to a shared store.

@@ -160,7 +160,15 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
   const revokeProgramShare = trpc.programs.revokeShare.useMutation({
     onSuccess: () => {
       detailQuery.refetch();
-      toast.success("The read-only program link was revoked.");
+      toast.success("The old program link no longer works. The program is still assigned.");
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const newProgramShare = trpc.programs.newShareLink.useMutation({
+    onSuccess: () => {
+      detailQuery.refetch();
+      toast.success("New program link ready to copy.");
     },
     onError: error => toast.error(error.message),
   });
@@ -510,6 +518,12 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                     <button type="button" onClick={copyAssignedLink} className="rounded-xl border border-lime/40 bg-lime-soft px-3 py-2 text-xs font-semibold text-lime">Copy client link</button>
                     <a href={assignedLink} target="_blank" rel="noreferrer" className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft hover:text-foreground">Open read-only page</a>
                     <button type="button" onClick={() => revokeProgramShare.mutate({ programId: client.assignedProgram!.id })} disabled={revokeProgramShare.isPending} className="rounded-xl border border-danger/40 px-3 py-2 text-xs font-semibold text-danger disabled:opacity-60">{revokeProgramShare.isPending ? "Revoking…" : "Revoke link"}</button>
+                  </div>
+                )}
+                {!assignedLink && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-soft">No client link for this program.</span>
+                    <button type="button" onClick={() => newProgramShare.mutate({ programId: client.assignedProgram!.id })} disabled={newProgramShare.isPending} className="rounded-xl border border-lime/40 bg-lime-soft px-3 py-2 text-xs font-semibold text-lime disabled:opacity-60">{newProgramShare.isPending ? "Creating…" : "Make a new client link"}</button>
                   </div>
                 )}
                 <div className="mt-3 space-y-2">

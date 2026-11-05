@@ -1,7 +1,7 @@
 import { flagLabel, relativeDays, shortDate } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-import type { CheckInRecord } from "@shared/coach";
+import { SUMMARY_PENDING_REASON, type CheckInRecord } from "@shared/coach";
 import { Copy, ExternalLink, Inbox, RefreshCw, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -106,13 +106,13 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
 
       {checkIn.summaryPending ? (
         <p className="mt-2 text-sm leading-relaxed text-soft">
-          The AI could not summarise this check-in when it arrived. The client's answers are saved
-          below. Retry the summary whenever you like.
+          No AI summary yet: it may still be on its way, or the AI couldn't write one. The client's
+          answers are saved below. Retry the summary whenever you like.
         </p>
       ) : (
         <p className="mt-2 text-sm leading-relaxed whitespace-pre-line">{checkIn.summary}</p>
       )}
-      {checkIn.flagReason && !checkIn.summaryPending && (
+      {checkIn.flagReason && checkIn.flagReason !== SUMMARY_PENDING_REASON && (
         <p className="mt-1.5 text-xs text-warn">Why it is flagged: {checkIn.flagReason}</p>
       )}
 

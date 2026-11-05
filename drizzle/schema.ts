@@ -259,6 +259,15 @@ export const aiCoachUsage = mysqlTable(
   table => [uniqueIndex("aiCoachUsage_day_coach_kind").on(table.day, table.coachId, table.kind)]
 );
 
+/**
+ * Sessions ended with "Log out" before they expired. A session token carries a
+ * random id (sid); a listed sid is refused. Rows can go once the token expires.
+ */
+export const revokedSessions = mysqlTable("revokedSessions", {
+  sid: varchar("sid", { length: 64 }).primaryKey(),
+  expiresAt: timestamp("expiresAt").notNull(),
+});
+
 export type Coach = typeof coaches.$inferSelect;
 export type BetaInviteRow = typeof betaInvites.$inferSelect;
 export type ClientRow = typeof clients.$inferSelect;

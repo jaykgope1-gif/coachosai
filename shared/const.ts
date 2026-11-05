@@ -2,7 +2,8 @@
 // the brief), so the session cookie is application-owned rather than the
 // platform's OAuth session cookie.
 export const SESSION_COOKIE = "coachos_session";
-export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+/** Coaches sign in again after a week; "Log out" ends a session at once. */
+export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7;
 export const UNAUTHED_ERR_MSG = "Please log in (10001)";
 export const MIN_PASSWORD_LENGTH = 8;
 

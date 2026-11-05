@@ -3,8 +3,15 @@ import { SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/c
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
-import { createSessionToken, hashPassword, sessionCutoff, verifyPassword } from "./_core/auth";
-import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import {
+  createSessionToken,
+  hashPassword,
+  readSessionToken,
+  sessionCutoff,
+  verifyPassword,
+  verifySessionToken,
+} from "./_core/auth";
+import { SESSION_UNAVAILABLE_MSG, adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { AiUnavailableError, generateProgramDraft, summarizeCheckIn } from "./ai";
 import { ensureDemoCoach } from "./seed";
 import * as db from "./db";
@@ -12,6 +19,11 @@ import type { CheckInAnswers, ProgramDay } from "@shared/coach";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { enforceLimit, requestIp } from "./limits";
 import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
+import { summarizeSavedCheckIn } from "./checkInSummaries";
+import { ruleFlagReasons } from "./checkInRules";
+
+/** Identical answers from the same client within this long count as one check-in. */
+const DUPLICATE_WINDOW_MS = 30 * 60 * 1000;
 import { MAX_PHOTOS_PER_CLIENT, photosEnabled } from "./photos";
 import { listPhotosWithLinks, processPhotoDeletions } from "./photoService";
 import {
@@ -174,9 +186,13 @@ function makeInviteCode(): string {
 
 export const appRouter = router({
   auth: router({
-    me: publicProcedure.query(({ ctx }) =>
-      ctx.coach ? publicCoach(ctx.coach) : null
-    ),
+    me: publicProcedure.query(({ ctx }) => {
+      // Don't report "logged out" just because the database is unreachable.
+      if (!ctx.coach && ctx.sessionUnavailable) {
+        throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: SESSION_UNAVAILABLE_MSG });
+      }
+      return ctx.coach ? publicCoach(ctx.coach) : null;
+    }),
 
     signup: publicProcedure
       .input(
@@ -230,6 +246,8 @@ export const appRouter = router({
       .input(z.object({ email: z.string().email().max(320), password: z.string().min(1).max(200) }))
       .mutation(async ({ ctx, input }) => {
         limited("login", ctx.req);
+        // Also per account, so guesses spread over many addresses still run out.
+        limited("loginAccount", null, input.email.trim().toLowerCase());
         const coach = await db.getCoachByEmail(input.email);
         if (!coach || !verifyPassword(input.password, coach.passwordHash)) {
           throw new TRPCError({
@@ -265,7 +283,14 @@ export const appRouter = router({
       return publicCoach(coach);
     }),
 
-    logout: publicProcedure.mutation(({ ctx }) => {
+    /** Ends this session on the server too, so a copied cookie stops working. */
+    logout: publicProcedure.mutation(async ({ ctx }) => {
+      const session = verifySessionToken(readSessionToken(ctx.req));
+      if (session) {
+        await db.revokeSession(session.sid, new Date(session.exp)).catch(error =>
+          console.error("[Auth] Could not end the session on the server:", error instanceof Error ? error.message : String(error))
+        );
+      }
       ctx.res.clearCookie(SESSION_COOKIE, {
         ...getSessionCookieOptions(ctx.req),
         maxAge: -1,
@@ -551,6 +576,15 @@ export const appRouter = router({
         if (!revoked) throw new TRPCError({ code: "NOT_FOUND", message: "That program is not on your roster." });
         return { revoked: true } as const;
       }),
+
+    /** A new read-only link for an assigned program (e.g. after revoking the old one). */
+    newShareLink: protectedProcedure
+      .input(z.object({ programId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const token = await db.createProgramShare(ctx.coach.id, input.programId);
+        if (!token) throw new TRPCError({ code: "NOT_FOUND", message: "That assigned program is not on your roster." });
+        return { shareToken: token };
+      }),
   }),
 
   ai: router({
@@ -718,40 +752,26 @@ export const appRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "This check-in link is not available to this account." });
         }
         const answers = input.answers as CheckInAnswers;
-        // Save the client's answers before calling the model, so an AI outage
-        // can never lose a submission. It stays "summary pending" (and flagged)
-        // until the summary succeeds here or the coach retries it.
+        // A double tap, refresh or retried send of the same answers isn't a new check-in.
+        if (await db.findRecentDuplicateCheckIn(client.id, answers, DUPLICATE_WINDOW_MS)) {
+          return { saved: true } as const;
+        }
+        // Save the client's answers first, so an AI outage can never lose a
+        // submission. It stays "summary pending" (and flagged) until the
+        // background summary succeeds or the coach retries it.
         const checkInId = await db.createCheckIn({
           clientId: client.id,
           answers,
           summary: "",
           flag: "attention",
-          flagReason: SUMMARY_PENDING_REASON,
+          // The fixed rules work without the AI, so the coach sees why it's flagged even while pending.
+          flagReason: ruleFlagReasons(answers, client.daysPerWeek).join(" · ") || SUMMARY_PENDING_REASON,
           source: "form",
         });
-        try {
-          // The summary counts towards the client's coach; over the limit it stays pending.
-          await reserveAiRequest(client.coachId, "summary");
-          const result = await summarizeCheckIn({
-            clientName: client.name,
-            goal: client.goal,
-            sessionsPlanned: client.daysPerWeek,
-            answers,
-            previousSummary: null,
-          });
-          await db.updateCheckInSummary(checkInId, result.summary, result.flag, result.flagReason);
-          return { saved: true, summaryPending: false } as const;
-        } catch (error) {
-          console.warn(
-            "[AI] Check-in saved with summary pending",
-            JSON.stringify({
-              checkInId,
-              clientId: client.id,
-              reason: error instanceof Error ? error.message : String(error),
-            })
-          );
-          return { saved: true, summaryPending: true } as const;
-        }
+        // The client gets their answer now; the summary (counted towards the
+        // client's coach) is written in the background.
+        void summarizeSavedCheckIn(checkInId, client, answers);
+        return { saved: true } as const;
       }),
   }),
 

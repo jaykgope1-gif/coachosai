@@ -3,7 +3,7 @@ import { LegalLinks } from "@/components/LegalLinks";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { CheckCircle2, Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "wouter";
 
 function Scale({
@@ -48,18 +48,55 @@ function Scale({
   );
 }
 
+type Draft = { energy: number; sessionsCompleted: number; sleep: number; pain: string; helpRequest: string };
+
+/** Unsent answers stay on the client's phone, so a failed send or a refresh loses nothing. */
+function readDraft(key: string): Partial<Draft> {
+  try {
+    const raw = window.localStorage.getItem(key);
+    const value = raw ? (JSON.parse(raw) as Partial<Draft>) : {};
+    return {
+      energy: Number.isInteger(value.energy) ? value.energy : undefined,
+      sessionsCompleted: Number.isInteger(value.sessionsCompleted) ? value.sessionsCompleted : undefined,
+      sleep: Number.isInteger(value.sleep) ? value.sleep : undefined,
+      pain: typeof value.pain === "string" ? value.pain : undefined,
+      helpRequest: typeof value.helpRequest === "string" ? value.helpRequest : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function writeDraft(key: string, draft: Draft | null) {
+  try {
+    if (draft) window.localStorage.setItem(key, JSON.stringify(draft));
+    else window.localStorage.removeItem(key);
+  } catch {
+    // Private browsing or storage switched off: the form still works, just without a saved draft.
+  }
+}
+
 export default function ClientCheckIn({ token }: { token: string }) {
   const formQuery = trpc.checkIns.form.useQuery({ token });
-  const [energy, setEnergy] = useState(3);
-  const [sessionsCompleted, setSessionsCompleted] = useState(0);
-  const [sleep, setSleep] = useState(3);
-  const [pain, setPain] = useState("");
-  const [helpRequest, setHelpRequest] = useState("");
+  const draftKey = `coachos-checkin-draft:${token}`;
+  const [initial] = useState(() => readDraft(draftKey));
+  const [energy, setEnergy] = useState(initial.energy ?? 3);
+  const [sessionsCompleted, setSessionsCompleted] = useState(initial.sessionsCompleted ?? 0);
+  const [sleep, setSleep] = useState(initial.sleep ?? 3);
+  const [pain, setPain] = useState(initial.pain ?? "");
+  const [helpRequest, setHelpRequest] = useState(initial.helpRequest ?? "");
   const [website, setWebsite] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
+  useEffect(() => {
+    if (!submitted) writeDraft(draftKey, { energy, sessionsCompleted, sleep, pain, helpRequest });
+  }, [draftKey, submitted, energy, sessionsCompleted, sleep, pain, helpRequest]);
+
   const submit = trpc.checkIns.submit.useMutation({
-    onSuccess: () => setSubmitted(true),
+    onSuccess: () => {
+      writeDraft(draftKey, null);
+      setSubmitted(true);
+    },
   });
 
   if (formQuery.isLoading) {
@@ -248,6 +285,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
         {submit.error && (
           <p className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
             {submit.error.message}
+            <span className="mt-1 block text-xs text-soft">Your answers are saved on this phone. Tap send again in a minute.</span>
           </p>
         )}
 

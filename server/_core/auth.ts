@@ -36,6 +36,8 @@ export function verifyPassword(password: string, stored: string): boolean {
 export type SessionPayload = {
   coachId: number;
   email: string;
+  /** Random id of this one session, so "Log out" can end it on the server. */
+  sid: string;
   /** issued-at, milliseconds */
   iat: number;
   /** expires-at, milliseconds */
@@ -51,6 +53,7 @@ export function createSessionToken(coach: { id: number; email: string }, issuedA
   const payload: SessionPayload = {
     coachId: coach.id,
     email: coach.email,
+    sid: randomBytes(16).toString("base64url"),
     iat: now,
     exp: now + SESSION_TTL_MS,
   };
@@ -70,6 +73,8 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
   try {
     const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as SessionPayload;
     if (typeof payload.coachId !== "number" || typeof payload.exp !== "number") return null;
+    // Sessions from before per-session logout existed have no id and can't be ended singly: refuse them.
+    if (typeof payload.sid !== "string" || payload.sid.length < 16) return null;
     if (Date.now() > payload.exp) return null;
     return payload;
   } catch {

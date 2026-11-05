@@ -1,0 +1,132 @@
+/**
+ * Runs the real SQL against a real (test) database: every query that must be
+ * scoped to one coach is called with another coach's ids. The other tests
+ * replace the database with stand-ins, so only this file would catch a
+ * missing "coachId = ?" in a query.
+ *
+ * Run with `pnpm test:db`. It uses TEST_DATABASE_URL, or DATABASE_URL with
+ * "_test" added to the database name, and refuses any database whose name
+ * doesn't end in "_test". It creates the tables (migrations) and removes
+ * everything it adds.
+ */
+import "dotenv/config";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+function testDatabaseUrl(): string | null {
+  if (process.env.RUN_DB_TESTS !== "1") return null;
+  const explicit = process.env.TEST_DATABASE_URL;
+  const url = new URL(explicit || process.env.DATABASE_URL || "mysql://missing/none");
+  if (!explicit) url.pathname = `${url.pathname.replace(/\/$/, "")}_test`;
+  if (!url.pathname.endsWith("_test")) throw new Error("Database tests only run against a database whose name ends in _test");
+  return url.toString();
+}
+
+const url = testDatabaseUrl();
+
+describe.skipIf(!url)("data isolation on a real database", () => {
+  let db: typeof import("./db");
+  const today = () => db && new Date().toLocaleDateString("en-CA");
+  const ids = {} as Record<string, number>;
+  const answers = { energy: 3, sessionsCompleted: 2, sleep: 3, pain: "", helpRequest: "" };
+  let shareToken = "";
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = url!;
+    const [{ drizzle }, { migrate }, mysql, path] = await Promise.all([
+      import("drizzle-orm/mysql2"),
+      import("drizzle-orm/mysql2/migrator"),
+      import("mysql2/promise"),
+      import("node:path"),
+    ]);
+    const connection = await mysql.createConnection(url!);
+    await migrate(drizzle(connection), { migrationsFolder: path.resolve(__dirname, "..", "drizzle") });
+    await connection.end();
+
+    db = await import("./db");
+    const stamp = Date.now();
+    ids.coachA = (await db.createCoach({ email: `iso-a-${stamp}@example.test`, name: "Iso A", passwordHash: "x" })).id;
+    ids.coachB = (await db.createCoach({ email: `iso-b-${stamp}@example.test`, name: "Iso B", passwordHash: "x" })).id;
+    const client = { email: "", goal: "Strength", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "Gym", injuriesNotes: "" };
+    ids.clientA = await db.createClient(ids.coachA, { ...client, name: "Alice Iso" });
+    ids.clientB = await db.createClient(ids.coachB, { ...client, name: "Bob Iso" });
+    ids.checkInA = await db.createCheckIn({ clientId: ids.clientA, answers, summary: "s", flag: "ok", flagReason: "", source: "form" });
+    ids.liftA = await db.addLift(ids.clientA, { loggedOn: today(), exercise: "Squat", sets: 3, reps: 5, weightKg: 100, note: null });
+    await db.upsertBodyweight(ids.clientA, { loggedOn: today(), weightKg: 70 });
+    ids.bodyweightA = (await db.listClientLogs(ids.clientA, today())).bodyweights[0].id;
+    const program = await db.saveProgram({ clientId: ids.clientA, title: "P", summary: "", coachNotes: "private", status: "assigned", days: [{ id: "d", day: "Day 1", focus: "F", exercises: [{ id: "e", name: "Squat", sets: 3, reps: "5", notes: "" }] }] });
+    ids.programA = program.id;
+    shareToken = program.shareToken!;
+    ids.photoA = await db.insertProgressPhoto({ clientId: ids.clientA, storageKey: `photos/${ids.clientA}/aaaaaaaaaaaaaaaa.jpg`, thumbKey: `photos/${ids.clientA}/aaaaaaaaaaaaaaaa-thumb.jpg`, takenOn: today(), pose: "front", width: 1, height: 1, bytes: 1, consentAt: new Date(), consentVersion: "v1" });
+    await db.upsertCoachNotes(ids.clientA, "A's private notes");
+  });
+
+  afterAll(async () => {
+    if (!db) return;
+    for (const coachId of [ids.coachA, ids.coachB]) if (coachId) await db.deleteCoachCompletely(coachId);
+    // Photo rows are queued for file removal; there are no files in this test.
+    for (const photo of await db.listPhotosAwaitingDeletion(500)) await db.removePhotoRow(photo.id);
+  });
+
+  it("coach B can't read coach A's client, check-ins, programs or photos", async () => {
+    expect(await db.getClientRow(ids.coachB, ids.clientA)).toBeUndefined();
+    expect(await db.getClientDetail(ids.coachB, ids.clientA)).toBeNull();
+    expect(await db.getCheckInById(ids.coachB, ids.checkInA)).toBeNull();
+    expect(await db.listCheckIns(ids.coachB, ids.clientA)).toEqual([]);
+    expect((await db.listCheckIns(ids.coachB)).some(c => c.id === ids.checkInA)).toBe(false);
+    expect(await db.listProgramsForClient(ids.coachB, ids.clientA)).toEqual([]);
+    expect(await db.listPhotosForCoach(ids.coachB, ids.clientA)).toEqual([]);
+    expect((await db.listClients(ids.coachB)).map(c => c.id)).toEqual([ids.clientB]);
+  });
+
+  it("coach B can't change or delete coach A's data", async () => {
+    await db.updateClient(ids.coachB, ids.clientA, { name: "Hacked", email: "", goal: "x", experienceLevel: "x", daysPerWeek: 1, equipment: "x", injuriesNotes: "" });
+    expect(await db.rotateCheckInToken(ids.coachB, ids.clientA)).toBeNull();
+    expect(await db.deleteLogAsCoach(ids.coachB, "lift", ids.liftA)).toBe(false);
+    expect(await db.deleteLogAsCoach(ids.coachB, "bodyweight", ids.bodyweightA)).toBe(false);
+    expect(await db.revokeProgramShare(ids.coachB, ids.programA)).toBe(false);
+    expect(await db.createProgramShare(ids.coachB, ids.programA)).toBeNull();
+    expect(await db.requestPhotoDeletion(ids.coachB, ids.photoA)).toBe(false);
+    expect(await db.deleteClientCompletely(ids.coachB, ids.clientA)).toBe(false);
+    await db.markCheckInsRead(ids.coachB, [ids.checkInA]);
+
+    const detail = (await db.getClientDetail(ids.coachA, ids.clientA))!;
+    expect(detail.name).toBe("Alice Iso");
+    expect(detail.notes).toBe("A's private notes");
+    expect(detail.liftLogs).toHaveLength(1);
+    expect(detail.bodyweightLogs).toHaveLength(1);
+    expect(detail.checkIns[0].isRead).toBe(false);
+    expect(await db.listPhotosForCoach(ids.coachA, ids.clientA)).toHaveLength(1);
+  });
+
+  it("the public program link shows no coach notes, and revoking it keeps the program assigned", async () => {
+    const shared = await db.getPublicProgram(shareToken);
+    expect(JSON.stringify(shared)).not.toMatch(/private|Iso"|clientId/);
+    expect(shared?.clientFirstName).toBe("Alice");
+    expect(await db.revokeProgramShare(ids.coachA, ids.programA)).toBe(true);
+    expect(await db.getPublicProgram(shareToken)).toBeNull();
+    const programs = await db.listProgramsForClient(ids.coachA, ids.clientA);
+    expect(programs.find(p => p.id === ids.programA)?.status).toBe("assigned");
+    const fresh = await db.createProgramShare(ids.coachA, ids.programA);
+    expect(await db.getPublicProgram(fresh!)).not.toBeNull();
+  });
+
+  it("stores and reads times as the real moment (UTC), whatever the server's time zone", async () => {
+    const detail = (await db.getClientDetail(ids.coachA, ids.clientA))!;
+    expect(Math.abs(new Date(detail.checkIns[0].submittedAt).getTime() - Date.now())).toBeLessThan(5 * 60 * 1000);
+  });
+
+  it("spots a repeated check-in and ends single sessions", async () => {
+    expect(await db.findRecentDuplicateCheckIn(ids.clientA, { ...answers, pain: "  " }, 60_000)).toBe(ids.checkInA);
+    expect(await db.findRecentDuplicateCheckIn(ids.clientA, { ...answers, energy: 5 }, 60_000)).toBeNull();
+    const sid = `iso-session-${Date.now()}`;
+    expect(await db.isSessionRevoked(sid)).toBe(false);
+    await db.revokeSession(sid, new Date(Date.now() + 60_000));
+    expect(await db.isSessionRevoked(sid)).toBe(true);
+  });
+
+  it("counts AI requests per coach, separately for each coach", async () => {
+    expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
+    expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);
+    expect(await db.addCoachAiRequest(ids.coachA, "program")).toBe(1);
+  });
+});

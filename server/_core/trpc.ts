@@ -3,6 +3,7 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { requestIp } from "../limits";
+import { friendlyValidationMessage } from "./validation";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -12,6 +13,11 @@ const t = initTRPC.context<TrpcContext>().create({
    * server log (see errorLog.ts).
    */
   errorFormatter({ shape, error }) {
+    // Input checks fail with a list of technical issues: show the first one in plain words.
+    const cause = error.cause as { issues?: unknown } | undefined;
+    if (error.code === "BAD_REQUEST" && cause && Array.isArray(cause.issues)) {
+      return { ...shape, message: friendlyValidationMessage(cause.issues), data: { ...shape.data, stack: undefined } };
+    }
     if (error.code !== "INTERNAL_SERVER_ERROR") return shape;
     return {
       ...shape,
@@ -24,8 +30,15 @@ const t = initTRPC.context<TrpcContext>().create({
 export const router = t.router;
 export const publicProcedure = t.procedure;
 
+/** Said when a logged-in coach can't be checked because the database is unreachable. */
+export const SESSION_UNAVAILABLE_MSG =
+  "We can't reach CoachOS's data right now, so nothing loaded. You're still logged in: please try again in a minute.";
+
 const requireCoach = t.middleware(async opts => {
   const { ctx, next } = opts;
+  if (!ctx.coach && ctx.sessionUnavailable) {
+    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: SESSION_UNAVAILABLE_MSG });
+  }
   if (!ctx.coach) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }

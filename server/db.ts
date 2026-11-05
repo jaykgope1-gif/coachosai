@@ -16,6 +16,7 @@ import {
   liftLogs,
   programs,
   progressPhotos,
+  revokedSessions,
   workoutSessions,
   type BodyweightLogRow,
   type ProgressPhotoRow,
@@ -40,6 +41,7 @@ import type {
   SavedProgram,
 } from "@shared/coach";
 import { isSummaryPending } from "@shared/coach";
+import { sameAnswers } from "./checkInRules";
 import {
   buildProgressFromLogs,
   isWithinEditWindow,
@@ -173,6 +175,19 @@ export async function listCoachesForAdmin() {
     .from(coaches)
     .where(eq(coaches.isDemo, false))
     .orderBy(coaches.name);
+}
+
+/** Ends one session (from "Log out") and clears entries whose tokens have expired anyway. */
+export async function revokeSession(sid: string, expiresAt: Date): Promise<void> {
+  const db = await requireDb();
+  await db.delete(revokedSessions).where(lt(revokedSessions.expiresAt, new Date()));
+  await db.insert(revokedSessions).values({ sid, expiresAt }).onDuplicateKeyUpdate({ set: { expiresAt } });
+}
+
+export async function isSessionRevoked(sid: string): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db.select({ sid: revokedSessions.sid }).from(revokedSessions).where(eq(revokedSessions.sid, sid)).limit(1);
+  return rows.length > 0;
 }
 
 export async function touchCoachLogin(id: number): Promise<void> {
@@ -609,14 +624,9 @@ export async function deleteSampleClients(coachId: number): Promise<number> {
   const rows = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.coachId, coachId), eq(clients.isSample, true)));
   const ids = rows.map(row => row.id);
   if (ids.length === 0) return 0;
-  await db.delete(checkIns).where(inArray(checkIns.clientId, ids));
-  await db.delete(workoutSessions).where(inArray(workoutSessions.clientId, ids));
-  await db.delete(programs).where(inArray(programs.clientId, ids));
-  await db.delete(coachNotes).where(inArray(coachNotes.clientId, ids));
-  await deleteLogsForClients(ids);
-  // Photo files are removed by processPhotoDeletions (photoService.ts); the rows mark what to remove.
-  await requestPhotoDeletionForClients(ids);
-  await db.delete(clients).where(inArray(clients.id, ids));
+  // All or nothing, like deleting a client. Photo files are removed afterwards
+  // by processPhotoDeletions (photoService.ts); the rows mark what to remove.
+  await db.transaction(async tx => deleteClientsData(tx, ids));
   return ids.length;
 }
 
@@ -673,11 +683,27 @@ export async function revokeProgramShare(coachId: number, programId: number): Pr
     .where(and(eq(programs.id, programId), eq(clients.coachId, coachId)))
     .limit(1);
   if (!rows[0]) return false;
+  // Only the link stops working; the program stays assigned to the client.
   const result = await db
     .update(programs)
-    .set({ shareToken: null, status: "draft" })
+    .set({ shareToken: null })
     .where(eq(programs.id, programId));
   return result[0].affectedRows === 1;
+}
+
+/** A fresh read-only link for this coach's assigned program; null if it isn't theirs or isn't assigned. */
+export async function createProgramShare(coachId: number, programId: number): Promise<string | null> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ id: programs.id })
+    .from(programs)
+    .innerJoin(clients, eq(clients.id, programs.clientId))
+    .where(and(eq(programs.id, programId), eq(clients.coachId, coachId), eq(programs.status, "assigned")))
+    .limit(1);
+  if (!rows[0]) return null;
+  const token = nanoid(32);
+  await db.update(programs).set({ shareToken: token }).where(eq(programs.id, programId));
+  return token;
 }
 
 export async function getClientByToken(token: string): Promise<ClientRow | undefined> {
@@ -748,6 +774,25 @@ export async function createCheckIn(input: {
     .set({ missedCheckIns: 0 })
     .where(eq(clients.id, input.clientId));
   return result.id;
+}
+
+/**
+ * A check-in from this client with the same answers in the last `withinMs`
+ * (a double tap, a refresh, a slow connection retried). Returns its id.
+ */
+export async function findRecentDuplicateCheckIn(
+  clientId: number,
+  answers: CheckInAnswers,
+  withinMs: number
+): Promise<number | null> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ id: checkIns.id, answers: checkIns.answers })
+    .from(checkIns)
+    .where(and(eq(checkIns.clientId, clientId), gte(checkIns.submittedAt, new Date(Date.now() - withinMs))))
+    .orderBy(desc(checkIns.submittedAt))
+    .limit(10);
+  return rows.find(row => sameAnswers(row.answers, answers))?.id ?? null;
 }
 
 export async function getCheckInById(
@@ -1011,14 +1056,6 @@ export async function deleteLogAsCoach(
   return true;
 }
 
-/** Removes every self-logged entry for these clients (used whenever clients are deleted). */
-export async function deleteLogsForClients(clientIds: number[]): Promise<void> {
-  if (clientIds.length === 0) return;
-  const db = await requireDb();
-  await db.delete(bodyweightLogs).where(inArray(bodyweightLogs.clientId, clientIds));
-  await db.delete(liftLogs).where(inArray(liftLogs.clientId, clientIds));
-}
-
 /* ----------------------------------------------------------- progress photos */
 
 /** Photos still visible to the coach (not waiting for deletion). */
@@ -1076,16 +1113,6 @@ export async function requestPhotoDeletion(coachId: number, photoId: number): Pr
   if (!rows[0]) return false;
   await db.update(progressPhotos).set({ deleteRequestedAt: new Date() }).where(eq(progressPhotos.id, photoId));
   return true;
-}
-
-/** Queues every photo of these clients for removal (used whenever clients are deleted). */
-export async function requestPhotoDeletionForClients(clientIds: number[]): Promise<void> {
-  if (clientIds.length === 0) return;
-  const db = await requireDb();
-  await db
-    .update(progressPhotos)
-    .set({ deleteRequestedAt: new Date() })
-    .where(and(inArray(progressPhotos.clientId, clientIds), isNull(progressPhotos.deleteRequestedAt)));
 }
 
 export async function listPhotosAwaitingDeletion(limit = 50): Promise<ProgressPhotoRow[]> {

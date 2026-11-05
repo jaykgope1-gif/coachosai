@@ -20,8 +20,41 @@ const EXPECTED_TRPC_CODES = new Set<TRPCError["code"]>([
   "UNSUPPORTED_MEDIA_TYPE",
 ]);
 
+/** At most one alert per kind of failure in this window, so an outage doesn't flood the channel. */
+const ALERT_QUIET_MS = 15 * 60 * 1000;
+const lastAlertAt = new Map<string, number>();
+
 /**
- * Logs unexpected tRPC failures (bugs, database outages, AI failures).
+ * Optional: posts a short note to ALERT_WEBHOOK_URL (a Slack or Discord
+ * "incoming webhook") when something unexpected fails. Only the failing
+ * call's name, the error code and its message are sent: never request
+ * inputs, client details, tokens or passwords. Never throws.
+ */
+export function sendAlert(key: string, text: string, now = Date.now()): Promise<void> {
+  const url = process.env.ALERT_WEBHOOK_URL?.trim();
+  if (!url) return Promise.resolve();
+  const last = lastAlertAt.get(key);
+  if (last !== undefined && now - last < ALERT_QUIET_MS) return Promise.resolve();
+  lastAlertAt.set(key, now);
+  const body = `CoachOS: ${text}`.slice(0, 900);
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    // "text" is read by Slack, "content" by Discord.
+    body: JSON.stringify({ text: body, content: body }),
+    signal: AbortSignal.timeout(5000),
+  })
+    .then(() => undefined)
+    .catch(error => console.warn("[Alert] Could not send:", errorMessage(error)));
+}
+
+export function resetAlertsForTests(): void {
+  lastAlertAt.clear();
+}
+
+/**
+ * Logs unexpected tRPC failures (bugs, database outages, AI failures) and
+ * sends an alert when ALERT_WEBHOOK_URL is set.
  * Request inputs are never logged: they can hold passwords and client health details.
  */
 export function logTrpcError({ error, path, type }: { error: TRPCError; path?: string; type: string }): boolean {
@@ -31,5 +64,15 @@ export function logTrpcError({ error, path, type }: { error: TRPCError; path?: s
     JSON.stringify({ path: path ?? "unknown", type, code: error.code, message: error.message }),
     error.cause instanceof Error ? error.cause.stack : error.stack
   );
+  void sendAlert(`${path ?? "unknown"}:${error.code}`, `${path ?? "a request"} failed (${error.code}): ${alertSafe(error.message)}`);
   return true;
+}
+
+/**
+ * Database errors quote the failed query and its values, which can include
+ * client details. Alerts keep only the start of the message, without them.
+ */
+export function alertSafe(message: string): string {
+  if (/^Failed query/i.test(message)) return "a database query failed (details in the server log)";
+  return message.split(/\bparams:/i)[0].slice(0, 200).trim();
 }

@@ -22,15 +22,37 @@ import { AppShell } from "./components/AppShell";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 
+/** Shown when the session can't be checked (server or database unreachable): not a reason to log out. */
+function ConnectionProblem({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
+      <div className="card-surface p-6 text-center">
+        <h1 className="text-lg font-semibold">Can't connect right now</h1>
+        <p className="mt-2 text-sm text-soft">{message}</p>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="mt-5 rounded-xl bg-lime px-4 py-2.5 text-sm font-semibold text-lime-foreground"
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Everything behind the login sits inside the shared app shell. */
 function Protected({ children }: { children: React.ReactNode }) {
-  const { coach, loading } = useCoach();
+  const { coach, loading, error, refresh } = useCoach();
   const [, navigate] = useLocation();
 
   useEffect(() => {
-    if (!loading && !coach) navigate("/login");
-  }, [coach, loading, navigate]);
+    if (!loading && !coach && !error) navigate("/login");
+  }, [coach, loading, error, navigate]);
 
+  if (!loading && !coach && error) {
+    return <ConnectionProblem message={error.message} onRetry={() => void refresh()} />;
+  }
   if (loading) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
@@ -43,13 +65,17 @@ function Protected({ children }: { children: React.ReactNode }) {
 }
 
 function Root() {
-  const { coach, loading } = useCoach();
+  const { coach, loading, error, refresh } = useCoach();
   const [, navigate] = useLocation();
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || error) return;
     navigate(coach ? "/dashboard" : "/login", { replace: true });
-  }, [coach, loading, navigate]);
+  }, [coach, loading, error, navigate]);
+
+  if (!loading && error) {
+    return <ConnectionProblem message={error.message} onRetry={() => void refresh()} />;
+  }
 
   return (
     <div className="flex min-h-dvh items-center justify-center">

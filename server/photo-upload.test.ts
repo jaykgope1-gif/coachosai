@@ -225,11 +225,11 @@ describe("coach photo access", () => {
 describe("photos and AI stay apart", () => {
   it("no AI code can reach photo code, and photo code never imports AI", async () => {
     const read = (file: string) => readFile(path.join(__dirname, file), "utf8");
-    for (const aiFile of ["ai.ts", "_core/llm.ts"]) {
+    for (const aiFile of ["ai.ts", "aiBudget.ts", "checkInRules.ts", "checkInSummaries.ts"]) {
       expect(await read(aiFile)).not.toMatch(/photo/i);
     }
     for (const photoFile of ["photos.ts", "photoStorage.ts", "photoService.ts", "photoRoutes.ts"]) {
-      expect(await read(photoFile)).not.toMatch(/from "\.\/ai"|_core\/llm|summarizeCheckIn|generateProgramDraft/);
+      expect(await read(photoFile)).not.toMatch(/from "\.\/ai"|checkInSummaries|summarizeCheckIn|generateProgramDraft/);
     }
   });
 });

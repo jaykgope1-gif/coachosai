@@ -1,6 +1,7 @@
 import { ENV, GEMINI_API_BASE } from "./_core/env";
 import { recordAiUsage } from "./db";
 import type { CheckInAnswers, CheckInSummary, ProgramDay } from "@shared/coach";
+import { applyFlagRules, cleanClientText, ruleFlagReasons } from "./checkInRules";
 
 /**
  * Real model calls against Google's Gemini API through its OpenAI-compatible
@@ -395,15 +396,15 @@ export async function summarizeCheckIn(input: {
     `- Sessions completed: ${input.answers.sessionsCompleted}`,
     `- Sleep (1-5): ${input.answers.sleep}`,
     "<CHECKIN_TEXT>",
-    `Pain, niggles or injuries: ${input.answers.pain || "None reported"}`,
-    `Wants help with: ${input.answers.helpRequest || "Nothing specific"}`,
+    `Pain, niggles or injuries: ${cleanClientText(input.answers.pain ?? "") || "None reported"}`,
+    `Wants help with: ${cleanClientText(input.answers.helpRequest ?? "") || "Nothing specific"}`,
     "</CHECKIN_TEXT>",
     input.previousSummary ? `\nPrevious check-in summary for context: ${input.previousSummary}` : "",
   ]
     .filter(Boolean)
     .join("\n");
 
-  return chatJson<CheckInSummary>(
+  const fromModel = await chatJson<CheckInSummary>(
     [
       { role: "system", content: system },
       { role: "user", content: user },
@@ -412,4 +413,6 @@ export async function summarizeCheckIn(input: {
     validateSummary,
     { maxTokens: SUMMARY_MAX_TOKENS, kind: "summary" }
   );
+  // Fixed rules can raise the flag whatever the model said.
+  return applyFlagRules(fromModel, ruleFlagReasons(input.answers, input.sessionsPlanned));
 }
