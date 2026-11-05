@@ -224,6 +224,26 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
       day => day.exercises.length > 0 && day.exercises.every(exercise => exercise.name.trim())
     );
 
+  /** A program written by hand: works when the AI is off, down or out of drafts for the day. */
+  const startBlank = () => {
+    if (selectedId === null) {
+      toast.error("Pick a client first.");
+      return;
+    }
+    if (draft && !window.confirm("Replace the current draft with a blank program?")) return;
+    setDraft({
+      title: "Weekly program",
+      summary: "",
+      coachNotes: "",
+      days: Array.from({ length: daysPerWeek }, (_, index) => ({
+        id: newId("d"),
+        day: `Day ${index + 1}`,
+        focus: "",
+        exercises: [{ id: newId("e"), name: "", sets: 3, reps: "8-10", notes: "" }],
+      })),
+    });
+  };
+
   const generateNow = () => {
     if (selectedId === null) {
       toast.error("Pick a client first.");
@@ -385,8 +405,17 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                   </>
                 )}
               </button>
+              <button
+                type="button"
+                onClick={startBlank}
+                disabled={selectedId === null || generate.isPending}
+                className="flex items-center gap-2 rounded-xl border border-border px-4 py-2.5 text-sm font-semibold text-soft transition-colors hover:text-foreground disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" />
+                Start blank (no AI)
+              </button>
               <span className="text-xs text-soft">
-                Usually a few seconds — you can edit everything afterwards.
+                AI: usually a few seconds. Either way you can edit everything afterwards.
               </span>
             </div>
 

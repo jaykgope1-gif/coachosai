@@ -167,5 +167,20 @@ Work through **FIRST_RUN_CHECKLIST.md**, including the TRUST_PROXY connection ch
 
 ## 6. Updating the app later
 Push to `main` on GitHub. App Platform rebuilds and deploys automatically, and new database
-migrations are applied on start. Take a manual backup first if the update includes a migration
-(new file in `drizzle/`).
+migrations are applied on start (Runtime Logs show `[Migrate] Applying N migration(s): …`).
+
+**Before any update that adds a file in `drizzle/`** (a migration):
+1. Database → **Backups** → note the time, or use **Fork** / a manual dump (section 4) so you
+   have a copy from just before the deploy. Point-in-time restore also works for this.
+2. Then push.
+
+### If a migration fails
+The container logs `[Migrate] Failed: …` and the new version **does not start**; App Platform
+keeps the previous version running. MySQL can't roll table changes back, so a migration that
+failed halfway may have applied some of its steps, and simply redeploying will usually fail again
+on the same step.
+1. Don't keep redeploying. Copy the `[Migrate]` lines from **Runtime Logs**.
+2. Easiest and safest: restore the backup from step 1 above (section 4, "Restore after a real
+   problem"), fix the migration in the code, and deploy again.
+3. Or, if you're comfortable with SQL: compare the failed migration file in `drizzle/` with the
+   database, finish or undo its remaining statements by hand, then redeploy.

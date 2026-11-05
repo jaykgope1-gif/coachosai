@@ -9,6 +9,7 @@ vi.mock("./db", async importOriginal => ({
   deleteCoachCompletely: vi.fn(),
   getCoachByEmail: vi.fn(),
   consumeBetaInvite: vi.fn(),
+  findUsableBetaInvite: vi.fn(),
   releaseBetaInvite: vi.fn(),
   createCoach: vi.fn(),
   listPhotosAwaitingDeletion: vi.fn(),
@@ -69,6 +70,19 @@ describe("delete my account", () => {
 
 describe("sign-up invites", () => {
   const signup = { name: "New Coach", email: "taken@example.test", password: "long-enough-pw", inviteCode: "COACHOS-ABC" };
+
+  beforeEach(() => {
+    vi.mocked(db.findUsableBetaInvite).mockReset().mockResolvedValue({ code: "COACHOS-ABC" } as never);
+  });
+
+  it("without a valid invite, says the same thing whether or not the email has an account", async () => {
+    vi.mocked(db.findUsableBetaInvite).mockResolvedValue(undefined);
+    vi.mocked(db.getCoachByEmail).mockResolvedValue({ id: 9 } as never);
+    await expect(caller(null).auth.signup(signup)).rejects.toThrow(/invite code is invalid/);
+    vi.mocked(db.getCoachByEmail).mockResolvedValue(undefined);
+    await expect(caller(null).auth.signup(signup)).rejects.toThrow(/invite code is invalid/);
+    expect(db.consumeBetaInvite).not.toHaveBeenCalled();
+  });
 
   it("doesn't use up an invite when the email already has an account", async () => {
     vi.mocked(db.getCoachByEmail).mockResolvedValue({ id: 9 } as never);

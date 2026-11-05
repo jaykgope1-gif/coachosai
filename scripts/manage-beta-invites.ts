@@ -16,8 +16,9 @@ function valueAfter(args: string[], flag: string): string | undefined {
   return index >= 0 ? args[index + 1] : undefined;
 }
 
+/** Same strength as invites made in Admin → Beta invites: 128 random bits, impossible to guess. */
 function makeCode(): string {
-  return `COACHOS-${randomBytes(5).toString("hex").toUpperCase()}`;
+  return `COACHOS-${randomBytes(16).toString("hex").toUpperCase()}`;
 }
 
 function printInvite(invite: {

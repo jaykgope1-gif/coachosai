@@ -16,14 +16,29 @@ import { AiUnavailableError, generateProgramDraft, summarizeCheckIn } from "./ai
 import { ensureDemoCoach } from "./seed";
 import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
-import { SUMMARY_PENDING_REASON } from "@shared/coach";
-import { enforceLimit, requestIp } from "./limits";
-import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
+import { checkLoginAllowed, enforceLimit, recordLoginFailure, recordLoginSuccess, requestIp } from "./limits";
+import { AiLimitError, releaseAiRequest, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
 import { ruleFlagReasons } from "./checkInRules";
 
 /** Identical answers from the same client within this long count as one check-in. */
 const DUPLICATE_WINDOW_MS = 30 * 60 * 1000;
+
+/**
+ * Runs one task at a time per client (this beta runs as a single server; a
+ * multi-instance launch would need a database lock instead).
+ */
+const clientQueues = new Map<number, Promise<unknown>>();
+function oneAtATimePerClient<T>(clientId: number, task: () => Promise<T>): Promise<T> {
+  const previous = clientQueues.get(clientId) ?? Promise.resolve();
+  const run = previous.then(task, task);
+  const settled = run.catch(() => undefined);
+  clientQueues.set(clientId, settled);
+  void settled.then(() => {
+    if (clientQueues.get(clientId) === settled) clientQueues.delete(clientId);
+  });
+  return run;
+}
 import { MAX_PHOTOS_PER_CLIENT, photosEnabled } from "./photos";
 import { listPhotosWithLinks, processPhotoDeletions } from "./photoService";
 import {
@@ -77,11 +92,50 @@ function limited(
     if (req) enforceLimit(kind, requestIp(req), ...ids);
     else enforceLimit(kind, ...ids);
   } catch (error) {
-    throw new TRPCError({
-      code: "TOO_MANY_REQUESTS",
-      message: error instanceof Error ? error.message : "Please try again later.",
-    });
+    throw tooMany(error);
   }
+}
+
+function tooMany(error: unknown): TRPCError {
+  return new TRPCError({
+    code: "TOO_MANY_REQUESTS",
+    message: error instanceof Error ? error.message : "Please try again later.",
+  });
+}
+
+/**
+ * Every public link request (check-in, log, program) also counts towards one
+ * allowance per address, whatever the link: guessing or junk links run out.
+ */
+function limitedPublic(req: Parameters<typeof requestIp>[0]) {
+  limited("publicAnyIp", req);
+}
+
+/** Compared against when no account matches, so a login takes as long either way. */
+let dummyPasswordHash: string | null = null;
+function verifyAgainstNothing(password: string): false {
+  dummyPasswordHash ??= hashPassword(randomBytes(16).toString("hex"));
+  verifyPassword(password, dummyPasswordHash);
+  return false;
+}
+
+/**
+ * Turns an AI failure into a next step for the coach, giving the allowance
+ * back when the model never answered (AI switched off, out of calls, or down).
+ */
+async function aiFailure(error: AiUnavailableError, coachId: number, kind: AiKind, fallback: string): Promise<TRPCError> {
+  if (!error.modelAnswered) await releaseAiRequest(coachId, kind);
+  const notConfigured = /not configured/i.test(error.message);
+  const outOfCalls = /limit for everyone/i.test(error.message);
+  return new TRPCError({
+    code: outOfCalls ? "TOO_MANY_REQUESTS" : "BAD_GATEWAY",
+    message: notConfigured
+      ? "AI is switched off on this CoachOS server at the moment. Nothing was taken from your daily allowance."
+      : outOfCalls
+        ? error.message
+        : fallback,
+    cause: error,
+  });
 }
 
 /** Counts an AI request against the coach's daily allowance (and the global one). */
@@ -204,7 +258,12 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        // Check the email first so an existing account never uses up an invite.
+        limited("signup", ctx.req);
+        const invalidInvite = () =>
+          new TRPCError({ code: "FORBIDDEN", message: "This invite code is invalid, expired, revoked, or already used." });
+        // The invite is checked first, so without a valid one nobody can learn which emails have accounts.
+        if (!(await db.findUsableBetaInvite(input.inviteCode))) throw invalidInvite();
+        // Then the email, so an existing account never uses up an invite.
         const existing = await db.getCoachByEmail(input.email);
         if (existing) {
           throw new TRPCError({
@@ -213,12 +272,7 @@ export const appRouter = router({
           });
         }
         const invite = await db.consumeBetaInvite(input.inviteCode);
-        if (!invite) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "This invite code is invalid, expired, revoked, or already used.",
-          });
-        }
+        if (!invite) throw invalidInvite();
         let coach;
         try {
           coach = await db.createCoach({
@@ -246,15 +300,24 @@ export const appRouter = router({
       .input(z.object({ email: z.string().email().max(320), password: z.string().min(1).max(200) }))
       .mutation(async ({ ctx, input }) => {
         limited("login", ctx.req);
-        // Also per account, so guesses spread over many addresses still run out.
-        limited("loginAccount", null, input.email.trim().toLowerCase());
+        // Per account only wrong passwords count, so trying someone's email can't lock them out.
+        const account = input.email.trim().toLowerCase();
+        const ip = requestIp(ctx.req);
+        try {
+          checkLoginAllowed(account, ip);
+        } catch (error) {
+          throw tooMany(error);
+        }
         const coach = await db.getCoachByEmail(input.email);
-        if (!coach || !verifyPassword(input.password, coach.passwordHash)) {
+        const passwordOk = coach ? verifyPassword(input.password, coach.passwordHash) : verifyAgainstNothing(input.password);
+        if (!coach || !passwordOk) {
+          recordLoginFailure(account);
           throw new TRPCError({
             code: "UNAUTHORIZED",
             message: "That email and password combination did not match.",
           });
         }
+        recordLoginSuccess(account, ip);
         if (coach.isDemo && !demoEnabled()) {
           throw new TRPCError({ code: "FORBIDDEN", message: "This account is not available." });
         }
@@ -627,11 +690,7 @@ export const appRouter = router({
         } catch (error) {
           if (error instanceof AiUnavailableError) {
             // The technical reason is in the server log; the coach gets a next step.
-            throw new TRPCError({
-              code: "BAD_GATEWAY",
-              message: "The AI couldn't write a draft right now. Please try again in a minute.",
-              cause: error,
-            });
+            throw await aiFailure(error, ctx.coach.id, "program", "The AI couldn't write a draft right now. Please try again in a minute.");
           }
           throw error;
         }
@@ -639,7 +698,10 @@ export const appRouter = router({
   }),
 
   checkIns: router({
-    inbox: protectedProcedure.query(({ ctx }) => db.listCheckIns(ctx.coach.id)),
+    /** Newest first; "Show older" asks for more, up to INBOX_MAX. */
+    inbox: protectedProcedure
+      .input(z.object({ limit: z.number().int().min(1).max(db.INBOX_MAX) }).optional())
+      .query(({ ctx, input }) => db.listCheckIns(ctx.coach.id, undefined, input?.limit ?? db.INBOX_PAGE_SIZE)),
 
     forClient: protectedProcedure
       .input(z.object({ clientId: z.number().int().positive() }))
@@ -691,11 +753,12 @@ export const appRouter = router({
           };
         } catch (error) {
           if (error instanceof AiUnavailableError) {
-            throw new TRPCError({
-              code: "BAD_GATEWAY",
-              message: "The AI couldn't summarise this check-in right now. The answers are safe; please try again in a minute.",
-              cause: error,
-            });
+            throw await aiFailure(
+              error,
+              ctx.coach.id,
+              "summary",
+              "The AI couldn't summarise this check-in right now. The answers are safe; please try again in a minute."
+            );
           }
           throw error;
         }
@@ -705,6 +768,7 @@ export const appRouter = router({
     form: publicProcedure
       .input(z.object({ token: z.string().min(8).max(64) }))
       .query(async ({ ctx, input }) => {
+        limitedPublic(ctx.req);
         limited("publicForm", ctx.req, input.token);
         const client = await db.getClientByToken(input.token);
         if (!client) {
@@ -732,8 +796,10 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        limitedPublic(ctx.req);
         // Per link, not per address: switching IP doesn't buy more submissions.
         limited("publicSubmit", null, input.token);
+        limited("publicSubmitDaily", null, input.token);
         if (input.website) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Please complete the form normally." });
         }
@@ -752,22 +818,26 @@ export const appRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "This check-in link is not available to this account." });
         }
         const answers = input.answers as CheckInAnswers;
-        // A double tap, refresh or retried send of the same answers isn't a new check-in.
-        if (await db.findRecentDuplicateCheckIn(client.id, answers, DUPLICATE_WINDOW_MS)) {
-          return { saved: true } as const;
-        }
-        // Save the client's answers first, so an AI outage can never lose a
-        // submission. It stays "summary pending" (and flagged) until the
-        // background summary succeeds or the coach retries it.
-        const checkInId = await db.createCheckIn({
-          clientId: client.id,
-          answers,
-          summary: "",
-          flag: "attention",
-          // The fixed rules work without the AI, so the coach sees why it's flagged even while pending.
-          flagReason: ruleFlagReasons(answers, client.daysPerWeek).join(" · ") || SUMMARY_PENDING_REASON,
-          source: "form",
+        // One submission per client at a time, so the duplicate check and the save
+        // can't interleave: simultaneous identical sends (double tap, a phone
+        // retrying) become one check-in.
+        const checkInId = await oneAtATimePerClient(client.id, async () => {
+          if (await db.findRecentDuplicateCheckIn(client.id, answers, DUPLICATE_WINDOW_MS)) return null;
+          // Save the client's answers first, so an AI outage can never lose a
+          // submission. It stays "summary pending" until the background summary
+          // succeeds or the coach retries it. It is flagged only when a fixed rule
+          // fires, so an AI outage doesn't turn the whole roster amber.
+          const reasons = ruleFlagReasons(answers, client.daysPerWeek);
+          return db.createCheckIn({
+            clientId: client.id,
+            answers,
+            summary: "",
+            flag: reasons.length > 0 ? "attention" : "ok",
+            flagReason: reasons.join(" · "),
+            source: "form",
+          });
         });
+        if (checkInId === null) return { saved: true } as const;
         // The client gets their answer now; the summary (counted towards the
         // client's coach) is written in the background.
         void summarizeSavedCheckIn(checkInId, client, answers);
@@ -782,6 +852,7 @@ export const appRouter = router({
    */
   clientLogs: router({
     view: publicProcedure.input(tokenInput).query(async ({ ctx, input }) => {
+      limitedPublic(ctx.req);
       limited("publicLogRead", ctx.req, input.token);
       const client = await clientForLogLink(ctx, input.token);
       const [logs, programExercises, coachName, photoCount] = await Promise.all([
@@ -810,6 +881,7 @@ export const appRouter = router({
     logBodyweight: publicProcedure
       .input(tokenInput.extend({ entry: z.unknown() }))
       .mutation(async ({ ctx, input }) => {
+        limitedPublic(ctx.req);
         limited("publicLogWrite", ctx.req, input.token);
         const entry = parseEntry(bodyweightInputSchema, input.entry);
         const client = await clientForLogLink(ctx, input.token);
@@ -821,6 +893,7 @@ export const appRouter = router({
     logLift: publicProcedure
       .input(tokenInput.extend({ entry: z.unknown() }))
       .mutation(async ({ ctx, input }) => {
+        limitedPublic(ctx.req);
         limited("publicLogWrite", ctx.req, input.token);
         const entry = parseEntry(liftInputSchema, input.entry);
         const client = await clientForLogLink(ctx, input.token);
@@ -831,6 +904,7 @@ export const appRouter = router({
     updateLift: publicProcedure
       .input(tokenInput.extend({ id: z.number().int().positive(), entry: z.unknown() }))
       .mutation(async ({ ctx, input }) => {
+        limitedPublic(ctx.req);
         limited("publicLogWrite", ctx.req, input.token);
         const entry = parseEntry(liftInputSchema, input.entry);
         const client = await clientForLogLink(ctx, input.token);
@@ -841,6 +915,7 @@ export const appRouter = router({
     deleteEntry: publicProcedure
       .input(tokenInput.extend({ kind: z.enum(["bodyweight", "lift"]), id: z.number().int().positive() }))
       .mutation(async ({ ctx, input }) => {
+        limitedPublic(ctx.req);
         limited("publicLogWrite", ctx.req, input.token);
         const client = await clientForLogLink(ctx, input.token);
         if (!(await db.deleteClientLog(client.id, input.kind, input.id))) throw entryLocked();
@@ -878,7 +953,9 @@ export const appRouter = router({
   publicPrograms: router({
     get: publicProcedure
       .input(z.object({ token: z.string().min(16).max(64) }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        limitedPublic(ctx.req);
+        limited("publicProgram", ctx.req);
         const program = await db.getPublicProgram(input.token);
         if (!program) {
           throw new TRPCError({ code: "NOT_FOUND", message: "This program link is no longer active." });

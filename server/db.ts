@@ -198,6 +198,25 @@ export async function touchCoachLogin(id: number): Promise<void> {
 
 /* ------------------------------------------------------------- beta invites */
 
+/** The invite if it could be used right now (not used up, revoked or expired). Uses nothing. */
+export async function findUsableBetaInvite(code: string): Promise<BetaInviteRow | undefined> {
+  const db = await requireDb();
+  const now = new Date();
+  const rows = await db
+    .select()
+    .from(betaInvites)
+    .where(
+      and(
+        eq(betaInvites.code, code.trim().toUpperCase()),
+        lt(betaInvites.uses, betaInvites.maxUses),
+        isNull(betaInvites.revokedAt),
+        or(isNull(betaInvites.expiresAt), gt(betaInvites.expiresAt, now))
+      )
+    )
+    .limit(1);
+  return rows[0];
+}
+
 export async function consumeBetaInvite(code: string): Promise<BetaInviteRow | undefined> {
   const db = await requireDb();
   const normalized = code.trim().toUpperCase();
@@ -725,9 +744,14 @@ export async function getCoachName(coachId: number): Promise<string> {
 
 /* ----------------------------------------------------------------- check-ins */
 
+/** Check-ins shown at once in the inbox; the coach can ask for older ones. */
+export const INBOX_PAGE_SIZE = 60;
+export const INBOX_MAX = 600;
+
 export async function listCheckIns(
   coachId: number,
-  clientId?: number
+  clientId?: number,
+  limit = INBOX_PAGE_SIZE
 ): Promise<CheckInRecord[]> {
   const db = await requireDb();
   const rows = await db
@@ -740,7 +764,7 @@ export async function listCheckIns(
         : and(eq(clients.coachId, coachId), eq(checkIns.clientId, clientId))
     )
     .orderBy(desc(checkIns.submittedAt))
-    .limit(60);
+    .limit(Math.min(Math.max(1, limit), INBOX_MAX));
   return rows.map(r => toCheckInRecord(r.checkIn, r.clientName));
 }
 
@@ -1172,20 +1196,54 @@ export async function aiCallsToday(): Promise<number> {
   return Number(rows[0]?.value ?? 0);
 }
 
-/** Counts one AI request against a coach's daily total and returns the new total. */
-export async function addCoachAiRequest(coachId: number, kind: "program" | "summary"): Promise<number> {
+/**
+ * The aiCoachUsage row with this coach id counts every model call sent today,
+ * for everyone (no coach has id 0). Kept with the per-coach rows so one atomic
+ * update can take a call slot, which a sum of finished calls can't do.
+ */
+export const ALL_COACHES_AI_ROW = 0;
+
+/**
+ * Takes one slot of today's allowance in a single atomic step: true if there
+ * was room (and it is now taken), false if the limit was already reached.
+ * Simultaneous requests can't all slip under the limit together.
+ */
+export async function takeAiSlot(coachId: number, kind: "program" | "summary", limit: number): Promise<boolean> {
   const db = await requireDb();
   const day = todayIso();
+  await db.insert(aiCoachUsage).ignore().values({ day, coachId, kind, requests: 0 });
+  const result = await db
+    .update(aiCoachUsage)
+    .set({ requests: sql`${aiCoachUsage.requests} + 1` })
+    .where(
+      and(
+        eq(aiCoachUsage.day, day),
+        eq(aiCoachUsage.coachId, coachId),
+        eq(aiCoachUsage.kind, kind),
+        lt(aiCoachUsage.requests, limit)
+      )
+    );
+  return result[0].affectedRows === 1;
+}
+
+/** Gives back a slot taken today (the request never reached the model). */
+export async function giveBackAiSlot(coachId: number, kind: "program" | "summary"): Promise<void> {
+  const db = await requireDb();
   await db
-    .insert(aiCoachUsage)
-    .values({ day, coachId, kind, requests: 1 })
-    .onDuplicateKeyUpdate({ set: { requests: sql`${aiCoachUsage.requests} + 1` } });
+    .update(aiCoachUsage)
+    .set({ requests: sql`greatest(${aiCoachUsage.requests} - 1, 0)` })
+    .where(and(eq(aiCoachUsage.day, todayIso()), eq(aiCoachUsage.coachId, coachId), eq(aiCoachUsage.kind, kind)));
+}
+
+/** Slots used today. */
+export async function aiSlotsUsed(coachId: number, kind: "program" | "summary"): Promise<number> {
+  const db = await requireDb();
   const rows = await db
     .select({ requests: aiCoachUsage.requests })
     .from(aiCoachUsage)
-    .where(and(eq(aiCoachUsage.day, day), eq(aiCoachUsage.coachId, coachId), eq(aiCoachUsage.kind, kind)))
+    .where(and(eq(aiCoachUsage.day, todayIso()), eq(aiCoachUsage.coachId, coachId), eq(aiCoachUsage.kind, kind)))
     .limit(1);
-  return rows[0]?.requests ?? 1;
+  return rows[0]?.requests ?? 0;
 }
 
 /** Daily totals for the last `days` days, newest first. */

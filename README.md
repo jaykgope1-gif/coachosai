@@ -96,22 +96,35 @@ Admin → AI usage.
 - AI allowances are kept in the database, so restarts and new IP addresses don't reset them:
   12 program drafts and 60 summaries per coach per day (a client's check-in counts towards their
   coach; over the limit it is saved as "summary pending"), plus a ceiling on model calls per day
-  for everyone (`AI_DAILY_CALL_LIMIT`, default 600). Set a spend cap at Google as well.
-- In-memory limits for logins, public forms (check-ins: 5 per link per hour from any address),
-  training logs and photo uploads. Client IPs come from `X-Forwarded-For` only through `TRUST_PROXY`.
+  for everyone (`AI_DAILY_CALL_LIMIT`, default 600). Every slot is taken in one atomic database
+  step, so a burst of requests can't overshoot either limit, and a request the model never answered
+  (AI off, out of calls, Gemini down) is given back. Set a spend cap at Google as well.
+- In-memory limits for logins, sign-ups (10 per address per hour), public forms (check-ins: 5 per
+  link per hour and 10 per day, from any address), training logs, program links and photo uploads,
+  plus 600 requests per address per hour across all client and program links, so made-up links run
+  out. The limiter's memory is capped. Client IPs come from `X-Forwarded-For` only through
+  `TRUST_PROXY`.
+- Photo uploads are refused (photos off, unknown link, wrong type, too big) before the file is read.
+- Sign-up checks the invite before the email, so without an invite nobody can learn who has an account.
 - Times are stored and read in UTC; `TZ` only decides what "today" is.
 - Public program links show the program, the client's first name and goal, and the coach's name —
   never coach notes.
 - Sign-up requires a valid, single-use invite; signing up with an existing email doesn't use it.
 - Sessions last 7 days. "Log out" ends that session on the server; password change, founder reset
-  and "Log out of all devices" end every session. Logins are limited per IP (10 per 15 minutes)
-  and per account (20 per hour).
+  and "Log out of all devices" end every session. Logins are limited per IP (10 per 15 minutes).
+  Per account only wrong passwords count: after 20 in an hour the account accepts the right password
+  only from an address it has logged in from before, and after 200 from nobody until the hour is up,
+  so guessing a coach's email can't lock them out of their own devices.
 - Public check-ins are saved and answered at once; the AI summary is written in the background, so
   an AI outage never loses answers or keeps the client waiting. Identical answers sent again within
-  30 minutes are ignored. The client's form keeps unsent answers on their phone.
-- Check-ins are flagged by fixed rules (pain reported, energy or sleep 2/5 or lower, under 70% of
-  planned sessions) as well as by the AI; the rules can raise a flag the AI didn't, never lower one.
+  30 minutes are ignored, including several sent at the same moment. The client's form keeps unsent
+  answers on their phone, and the client ticks a consent box (coach sees answers, AI summary).
+  A check-in waiting for its summary is only flagged when a fixed rule fires.
+- Check-ins are flagged by fixed rules (pain reported, pain words or urgent symptoms such as chest
+  pain or dizziness in either text box, energy or sleep 2/5 or lower, under 70% of planned sessions)
+  as well as by the AI; the rules can raise a flag the AI didn't, never lower one.
 - If the database is unreachable, coaches see "can't connect, still logged in" rather than the login page.
+- Database values (client links, emails, answers) are removed from every server log line.
 - Unexpected errors are logged on the server (and alerted via `ALERT_WEBHOOK_URL` if set) and shown
   to users as a next step; input mistakes get a plain-English message.
 - The rate limiter is in memory for this single-container beta; a multi-instance launch should

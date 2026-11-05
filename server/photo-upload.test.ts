@@ -110,6 +110,17 @@ describe("client photo upload", () => {
     expect(await storedFiles()).toEqual([]);
   });
 
+  it("refuses junk before reading the file (photos off, made-up link, wrong type)", async () => {
+    const big = Buffer.alloc(9 * 1024 * 1024);
+    process.env.PHOTOS_ENABLED = "";
+    expect((await upload(big)).status).toBe(404);
+    process.env.PHOTOS_ENABLED = "true";
+    vi.mocked(db.getClientByToken).mockResolvedValueOnce(undefined);
+    expect((await upload(big)).status).toBe(404);
+    expect((await upload(big, {}, "text/html")).status).toBe(415);
+    expect(await storedFiles()).toEqual([]);
+  });
+
   it("stores a cleaned photo and preview privately, with consent recorded", async () => {
     const response = await upload(await testImage("png"), {}, "image/png");
     expect(response.status).toBe(201);

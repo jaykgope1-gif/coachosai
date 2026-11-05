@@ -79,6 +79,23 @@ describe("login attempts per account", () => {
     for (let i = 0; i < 20; i++) await expect(attempt(i)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
     await expect(attempt(99)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
   });
+
+  it("can't be used to lock a coach out: their own device still gets in, and correct logins never count", async () => {
+    const { hashPassword } = await import("./_core/auth");
+    const real = { ...coach, email: "target@example.com", passwordHash: hashPassword("the-right-password") };
+    vi.mocked(db.getCoachByEmail).mockResolvedValue(real as never);
+    vi.spyOn(db, "touchCoachLogin").mockResolvedValue(undefined);
+    const from = (ip: string, password: string) =>
+      appRouter.createCaller({ req: { ip, headers: {}, socket: {} } as never, res: resStub(), coach: null }).auth.login({ email: "target@example.com", password });
+
+    // Logging in successfully many times never locks anyone out.
+    for (let i = 0; i < 25; i++) await expect(from(`203.0.113.${50 + (i % 5)}`, "the-right-password")).resolves.toMatchObject({ id: 7 });
+    // An attacker spreads 20 wrong guesses over many addresses...
+    for (let i = 0; i < 20; i++) await expect(from(`198.51.100.${i}`, `guess-${i}`)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    // ...the coach's usual device still gets in, a brand-new address (the attacker's next one) does not.
+    await expect(from("203.0.113.50", "the-right-password")).resolves.toMatchObject({ id: 7 });
+    await expect(from("192.0.2.77", "the-right-password")).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+  });
 });
 
 describe("plain-English input errors", () => {

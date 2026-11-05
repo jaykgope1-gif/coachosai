@@ -1,7 +1,42 @@
 import type { TRPCError } from "@trpc/server";
 
+/**
+ * Database errors quote the values sent with the failed query (client links,
+ * emails, session ids, check-in answers). These are replaced before anything
+ * reaches a log or an alert; the query itself is kept for debugging.
+ */
+const QUERY_VALUES = /params:[^\r\n]*/gi;
+export function redactLogText(text: string): string {
+  return text.replace(QUERY_VALUES, "params: [hidden]");
+}
+
 export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return redactLogText(error instanceof Error ? error.message : String(error));
+}
+
+function redactArg(arg: unknown): unknown {
+  if (typeof arg === "string") return redactLogText(arg);
+  if (arg instanceof Error) {
+    const copy = new Error(redactLogText(arg.message));
+    copy.name = arg.name;
+    copy.stack = arg.stack ? redactLogText(arg.stack) : undefined;
+    return copy;
+  }
+  return arg;
+}
+
+let redactionInstalled = false;
+/**
+ * Makes every server log line go through redactLogText, so no code path
+ * (including libraries) can write database values into the logs.
+ */
+export function installLogRedaction(): void {
+  if (redactionInstalled) return;
+  redactionInstalled = true;
+  for (const level of ["log", "info", "warn", "error"] as const) {
+    const original = console[level].bind(console);
+    console[level] = (...args: unknown[]) => original(...args.map(redactArg));
+  }
 }
 
 /**
@@ -61,8 +96,8 @@ export function logTrpcError({ error, path, type }: { error: TRPCError; path?: s
   if (EXPECTED_TRPC_CODES.has(error.code)) return false;
   console.error(
     "[Error] API call failed",
-    JSON.stringify({ path: path ?? "unknown", type, code: error.code, message: error.message }),
-    error.cause instanceof Error ? error.cause.stack : error.stack
+    JSON.stringify({ path: path ?? "unknown", type, code: error.code, message: redactLogText(error.message) }),
+    redactLogText((error.cause instanceof Error ? error.cause.stack : error.stack) ?? "")
   );
   void sendAlert(`${path ?? "unknown"}:${error.code}`, `${path ?? "a request"} failed (${error.code}): ${alertSafe(error.message)}`);
   return true;

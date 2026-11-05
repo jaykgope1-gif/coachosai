@@ -1,6 +1,6 @@
 import type { CheckInAnswers } from "@shared/coach";
-import { reserveAiRequest } from "./aiBudget";
-import { summarizeCheckIn } from "./ai";
+import { releaseAiRequest, reserveAiRequest } from "./aiBudget";
+import { AiUnavailableError, summarizeCheckIn } from "./ai";
 import * as db from "./db";
 
 /**
@@ -16,6 +16,14 @@ export async function summarizeSavedCheckIn(
 ): Promise<boolean> {
   try {
     await reserveAiRequest(client.coachId, "summary");
+  } catch (error) {
+    console.warn(
+      "[AI] Check-in saved with summary pending",
+      JSON.stringify({ checkInId, clientId: client.id, reason: error instanceof Error ? error.message : String(error) })
+    );
+    return false;
+  }
+  try {
     const result = await summarizeCheckIn({
       clientName: client.name,
       goal: client.goal,
@@ -26,6 +34,8 @@ export async function summarizeSavedCheckIn(
     await db.updateCheckInSummary(checkInId, result.summary, result.flag, result.flagReason);
     return true;
   } catch (error) {
+    // The model never answered (AI off, out of calls, or down): the coach keeps this summary in their allowance.
+    if (error instanceof AiUnavailableError && !error.modelAnswered) await releaseAiRequest(client.coachId, "summary");
     console.warn(
       "[AI] Check-in saved with summary pending",
       JSON.stringify({ checkInId, clientId: client.id, reason: error instanceof Error ? error.message : String(error) })

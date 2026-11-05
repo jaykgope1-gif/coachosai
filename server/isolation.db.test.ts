@@ -124,9 +124,18 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.isSessionRevoked(sid)).toBe(true);
   });
 
-  it("counts AI requests per coach, separately for each coach", async () => {
-    expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
-    expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);
-    expect(await db.addCoachAiRequest(ids.coachA, "program")).toBe(1);
+  it("counts AI requests per coach, separately for each coach, and gives slots back", async () => {
+    expect(await db.takeAiSlot(ids.coachB, "program", 12)).toBe(true);
+    expect(await db.takeAiSlot(ids.coachB, "program", 12)).toBe(true);
+    expect(await db.aiSlotsUsed(ids.coachB, "program")).toBe(2);
+    expect(await db.aiSlotsUsed(ids.coachA, "program")).toBe(0);
+    await db.giveBackAiSlot(ids.coachB, "program");
+    expect(await db.aiSlotsUsed(ids.coachB, "program")).toBe(1);
+  });
+
+  it("never hands out more AI slots than the limit, even to 40 requests at once", async () => {
+    const granted = await Promise.all(Array.from({ length: 40 }, () => db.takeAiSlot(ids.coachA, "summary", 12)));
+    expect(granted.filter(Boolean)).toHaveLength(12);
+    expect(await db.aiSlotsUsed(ids.coachA, "summary")).toBe(12);
   });
 });

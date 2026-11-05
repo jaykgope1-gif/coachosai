@@ -161,11 +161,16 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
   );
 }
 
+/** Check-ins loaded at a time; "Show older" adds another page (the server allows up to 600). */
+const INBOX_PAGE = 60;
+const INBOX_MAX = 600;
+
 export default function CheckIns() {
   const [filter, setFilter] = useState<Filter>("all");
   const [shareClientId, setShareClientId] = useState<number | null>(null);
 
-  const inboxQuery = trpc.checkIns.inbox.useQuery(undefined, LIVE_QUERY_OPTIONS);
+  const [inboxLimit, setInboxLimit] = useState(INBOX_PAGE);
+  const inboxQuery = trpc.checkIns.inbox.useQuery({ limit: inboxLimit }, { ...LIVE_QUERY_OPTIONS, placeholderData: previous => previous });
   const clientsQuery = trpc.clients.list.useQuery(undefined, LIVE_QUERY_OPTIONS);
   const shareClient = trpc.clients.detail.useQuery(
     { clientId: shareClientId ?? 0 },
@@ -327,6 +332,19 @@ export default function CheckIns() {
               <InboxItem key={checkIn.id} checkIn={checkIn} />
             ))}
           </ul>
+        )}
+        {checkIns.length >= inboxLimit && inboxLimit < INBOX_MAX && (
+          <div className="border-t border-border p-4 text-center">
+            <button
+              type="button"
+              onClick={() => setInboxLimit(limit => Math.min(limit + INBOX_PAGE, INBOX_MAX))}
+              disabled={inboxQuery.isFetching}
+              className="rounded-xl border border-border px-4 py-2 text-sm font-semibold text-soft hover:text-foreground disabled:opacity-60"
+            >
+              {inboxQuery.isFetching ? "Loading…" : "Show older check-ins"}
+            </button>
+            <p className="mt-2 text-xs text-soft">Showing the newest {checkIns.length}. Every check-in is also on its client's page.</p>
+          </div>
         )}
       </section>
 

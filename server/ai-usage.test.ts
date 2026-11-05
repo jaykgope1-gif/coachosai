@@ -6,6 +6,7 @@ vi.mock("./db", async importOriginal => ({
   ...(await importOriginal<typeof import("./db")>()),
   recordAiUsage: vi.fn(async () => undefined),
   listAiUsage: vi.fn(),
+  takeAiSlot: vi.fn(async () => true),
 }));
 
 const db = await import("./db");
@@ -22,6 +23,30 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = realFetch;
   delete process.env.GEMINI_API_KEY;
+});
+
+describe("global daily call ceiling", () => {
+  it("can't be overshot by a burst: each call takes its slot before it is sent", async () => {
+    // A stand-in for the database's atomic "take a slot if under the limit".
+    let used = 0;
+    vi.mocked(db.takeAiSlot).mockImplementation(async (_coach, _kind, limit) => {
+      await new Promise(resolve => setTimeout(resolve, 1));
+      if (used >= limit) return false;
+      used += 1;
+      return true;
+    });
+    process.env.AI_DAILY_CALL_LIMIT = "10";
+    const fetchMock = vi.fn(async () => {
+      await new Promise(resolve => setTimeout(resolve, 30));
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ summary: "ok", flag: "ok", flagReason: "" }) } }] }), { status: 200 });
+    });
+    globalThis.fetch = fetchMock as typeof fetch;
+    const results = await Promise.allSettled(Array.from({ length: 40 }, () => summarizeCheckIn({ clientName: "S", goal: "g", sessionsPlanned: 3, answers })));
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+    expect(results.filter(r => r.status === "fulfilled")).toHaveLength(10);
+    delete process.env.AI_DAILY_CALL_LIMIT;
+    vi.mocked(db.takeAiSlot).mockReset().mockResolvedValue(true);
+  });
 });
 
 describe("AI usage counting", () => {

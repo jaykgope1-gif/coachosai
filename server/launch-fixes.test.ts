@@ -5,8 +5,9 @@ process.env.APP_SESSION_SECRET = "test-session-secret-that-is-at-least-64-charac
 vi.mock("./db", async importOriginal => ({
   ...(await importOriginal<typeof import("./db")>()),
   getClientRow: vi.fn(),
-  aiCallsToday: vi.fn(),
-  addCoachAiRequest: vi.fn(),
+  aiSlotsUsed: vi.fn(),
+  takeAiSlot: vi.fn(),
+  giveBackAiSlot: vi.fn(),
 }));
 vi.mock("./ai", async importOriginal => ({
   ...(await importOriginal<typeof import("./ai")>()),
@@ -27,22 +28,23 @@ const caller = (ip: string) =>
 describe("AI allowances", () => {
   beforeEach(() => {
     vi.mocked(db.getClientRow).mockResolvedValue({ id: 9, coachId: 3, name: "Sam Example" } as never);
-    vi.mocked(db.aiCallsToday).mockReset().mockResolvedValue(0);
-    vi.mocked(db.addCoachAiRequest).mockReset();
+    vi.mocked(db.aiSlotsUsed).mockReset().mockResolvedValue(0);
+    vi.mocked(db.takeAiSlot).mockReset().mockResolvedValue(true);
+    vi.mocked(db.giveBackAiSlot).mockReset().mockResolvedValue(undefined);
     vi.mocked(ai.generateProgramDraft).mockReset().mockResolvedValue({ title: "T", summary: "", coachNotes: "", days: [{ day: "Day 1", focus: "F", exercises: [{ name: "Squat", sets: 3, reps: "5", notes: "" }] }] });
   });
 
   it("counts drafts per coach in the database, so a new IP address doesn't reset them", async () => {
-    vi.mocked(db.addCoachAiRequest).mockResolvedValueOnce(12).mockResolvedValueOnce(13);
+    vi.mocked(db.takeAiSlot).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     await caller("198.51.100.1").ai.generateProgram(draftInput);
     await expect(caller("198.51.100.2").ai.generateProgram(draftInput)).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
-    expect(db.addCoachAiRequest).toHaveBeenCalledWith(3, "program");
+    expect(db.takeAiSlot).toHaveBeenCalledWith(3, "program", 12);
     expect(ai.generateProgramDraft).toHaveBeenCalledTimes(1);
   });
 
   it("stops every AI request once the global daily call limit is reached", async () => {
     process.env.AI_DAILY_CALL_LIMIT = "50";
-    vi.mocked(db.aiCallsToday).mockResolvedValue(50);
+    vi.mocked(db.aiSlotsUsed).mockResolvedValue(50);
     await expect(caller("198.51.100.3").ai.generateProgram(draftInput)).rejects.toThrow(/today's limit for everyone/);
     expect(ai.generateProgramDraft).not.toHaveBeenCalled();
     delete process.env.AI_DAILY_CALL_LIMIT;
@@ -51,7 +53,19 @@ describe("AI allowances", () => {
   it("doesn't count a draft for a client that isn't on the coach's roster", async () => {
     vi.mocked(db.getClientRow).mockResolvedValue(undefined);
     await expect(caller("198.51.100.4").ai.generateProgram(draftInput)).rejects.toMatchObject({ code: "NOT_FOUND" });
-    expect(db.addCoachAiRequest).not.toHaveBeenCalled();
+    expect(db.takeAiSlot).not.toHaveBeenCalled();
+  });
+
+  it("gives the draft back when the model never answered (AI off, out of calls, down)", async () => {
+    vi.mocked(ai.generateProgramDraft).mockRejectedValue(new ai.AiUnavailableError("AI service is not configured (GEMINI_API_KEY)", false));
+    await expect(caller("198.51.100.5").ai.generateProgram(draftInput)).rejects.toThrow(/switched off.*Nothing was taken/);
+    expect(db.giveBackAiSlot).toHaveBeenCalledWith(3, "program");
+  });
+
+  it("keeps the draft counted when the model answered with something unusable", async () => {
+    vi.mocked(ai.generateProgramDraft).mockRejectedValue(new ai.AiUnavailableError("The AI model did not return a usable response", true));
+    await expect(caller("198.51.100.6").ai.generateProgram(draftInput)).rejects.toMatchObject({ code: "BAD_GATEWAY" });
+    expect(db.giveBackAiSlot).not.toHaveBeenCalled();
   });
 });
 

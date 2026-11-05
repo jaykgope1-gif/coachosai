@@ -2,6 +2,7 @@ import { ENV, GEMINI_API_BASE } from "./_core/env";
 import { recordAiUsage } from "./db";
 import type { CheckInAnswers, CheckInSummary, ProgramDay } from "@shared/coach";
 import { applyFlagRules, cleanClientText, ruleFlagReasons } from "./checkInRules";
+import { takeGlobalAiCall } from "./aiBudget";
 
 /**
  * Real model calls against Google's Gemini API through its OpenAI-compatible
@@ -55,7 +56,11 @@ export function clientInitials(name: string): string {
 }
 
 export class AiUnavailableError extends Error {
-  constructor(message: string) {
+  /**
+   * @param modelAnswered whether the model sent back any successful (billable)
+   * response; when false the coach's allowance is given back.
+   */
+  constructor(message: string, readonly modelAnswered = false) {
     super(message);
     this.name = "AiUnavailableError";
   }
@@ -87,16 +92,27 @@ function trackUsage(kind: UsageKind, ok: boolean, usage?: { prompt_tokens?: numb
   }).catch(error => console.warn("[AI] Usage not recorded:", error instanceof Error ? error.message : String(error)));
 }
 
-async function post(kind: UsageKind, body: Record<string, unknown>): Promise<{
+type PostResult = {
   content: string | null;
   error: string | null;
-}> {
+  /** The model answered with a successful (billable) response. */
+  answered: boolean;
+  /** Don't retry: no key, or today's global call ceiling is reached. */
+  stop: boolean;
+};
+
+async function post(kind: UsageKind, body: Record<string, unknown>): Promise<PostResult> {
+  let url: string;
+  try {
+    url = endpoint();
+    // Each call takes its global slot before it is sent, so a burst can't overshoot the ceiling.
+    await takeGlobalAiCall();
+  } catch (error) {
+    return { content: null, error: error instanceof Error ? error.message : String(error), answered: false, stop: true };
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-  let sent = false;
   try {
-    const url = endpoint();
-    sent = true;
     const response = await fetch(url, {
       method: "POST",
       headers: {
@@ -116,29 +132,30 @@ async function post(kind: UsageKind, body: Record<string, unknown>): Promise<{
       payload = JSON.parse(raw);
     } catch {
       trackUsage(kind, false);
-      return { content: null, error: `AI service returned an unreadable response (${response.status})` };
+      return { content: null, error: `AI service returned an unreadable response (${response.status})`, answered: response.ok, stop: false };
     }
-    trackUsage(kind, response.ok && !payload.error, payload.usage);
+    const answered = response.ok && !payload.error;
+    trackUsage(kind, answered, payload.usage);
     if (payload.error) {
       const message =
         typeof payload.error === "string"
           ? payload.error
           : payload.error.message ?? "AI request failed";
-      return { content: null, error: message };
+      return { content: null, error: message, answered: false, stop: false };
     }
     if (!response.ok) {
-      return { content: null, error: `AI service returned HTTP ${response.status}` };
+      return { content: null, error: `AI service returned HTTP ${response.status}`, answered: false, stop: false };
     }
     const content = payload.choices?.[0]?.message?.content;
     if (typeof content !== "string" || content.trim().length === 0) {
       // Completion content can be absent; the caller decides whether to retry.
-      return { content: null, error: null };
+      return { content: null, error: null, answered, stop: false };
     }
-    return { content, error: null };
+    return { content, error: null, answered, stop: false };
   } catch (error) {
-    if (sent) trackUsage(kind, false);
+    trackUsage(kind, false);
     const message = error instanceof Error ? error.message : String(error);
-    return { content: null, error: `AI request failed: ${message}` };
+    return { content: null, error: `AI request failed: ${message}`, answered: false, stop: false };
   } finally {
     clearTimeout(timer);
   }
@@ -168,6 +185,7 @@ async function chatJson<T>(
     const parsed = parseAndValidate(first.content, validate);
     if (parsed) return parsed;
   }
+  if (first.stop) throw new AiUnavailableError(first.error ?? "The AI is unavailable", false);
 
   // Second attempt: no response_format, JSON shape described in the prompt.
   const retry = await post(options.kind, {
@@ -187,7 +205,8 @@ async function chatJson<T>(
   }
 
   throw new AiUnavailableError(
-    retry.error ?? first.error ?? "The AI model did not return a usable response"
+    retry.error ?? first.error ?? "The AI model did not return a usable response",
+    first.answered || retry.answered
   );
 }
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TRPCError } from "@trpc/server";
-import { logTrpcError } from "./_core/errorLog";
+import { logTrpcError, redactLogText } from "./_core/errorLog";
 import { pingDb } from "./db";
 
 afterEach(() => vi.restoreAllMocks());
@@ -19,6 +19,16 @@ describe("error logging", () => {
     const logged = spy.mock.calls[0].join(" ");
     expect(logged).toContain("clients.list");
     expect(logged).toContain("Database is not available");
+  });
+
+  it("never writes the values of a failed database query (links, emails, answers) to the log", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failed = new Error("Failed query: select * from clients where checkInToken = ? limit ?\nparams: ggoRSKJ5P0z2bKlMFsmJxRGW,1");
+    logTrpcError({ error: new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: failed.message, cause: failed }), path: "checkIns.submit", type: "mutation" });
+    const logged = spy.mock.calls.flat().join(" ");
+    expect(logged).toContain("Failed query: select * from clients");
+    expect(logged).not.toContain("ggoRSKJ5P0z2bKlMFsmJxRGW");
+    expect(redactLogText("x\nparams: sam@example.com,chest pain\n    at y")).toBe("x\nparams: [hidden]\n    at y");
   });
 });
 

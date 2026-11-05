@@ -86,6 +86,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
   const [pain, setPain] = useState(initial.pain ?? "");
   const [helpRequest, setHelpRequest] = useState(initial.helpRequest ?? "");
   const [website, setWebsite] = useState("");
+  const [consent, setConsent] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
@@ -132,7 +133,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
           <h1 className="mt-4 text-lg font-semibold">Thanks, {clientName.split(" ")[0]}</h1>
           <p className="mt-2 text-sm text-soft">
             Your check-in is with {coachName}. They will see it summarised with anything that
-            needs attention flagged, so nothing gets missed.
+            needs attention flagged, so it's easy for them to spot.
           </p>
           <button
             type="button"
@@ -179,7 +180,8 @@ export default function ClientCheckIn({ token }: { token: string }) {
           event.preventDefault();
           submit.mutate({
             token,
-            consent: true,
+            // Sent as the client ticked it: the server refuses a check-in without it.
+            consent: consent as true,
             website,
             answers: {
               energy,
@@ -289,6 +291,20 @@ export default function ClientCheckIn({ token }: { token: string }) {
           </p>
         )}
 
+        <label className="flex items-start gap-3 rounded-xl border border-border px-3 py-3 text-sm">
+          <input
+            type="checkbox"
+            required
+            className="mt-0.5 h-4 w-4 accent-lime"
+            checked={consent}
+            onChange={event => setConsent(event.target.checked)}
+          />
+          <span>
+            I'm happy for my coach to see these answers, and for a short summary of them to be written by AI (Google
+            Gemini, which never gets my name). See <Link href="/privacy" className="font-semibold text-lime">Privacy</Link>.
+          </span>
+        </label>
+
         <button
           type="submit"
           disabled={submit.isPending}
@@ -309,7 +325,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
           className="absolute -left-[9999px] h-px w-px opacity-0"
           aria-hidden="true"
         />
-        <p className="-mt-3 text-center text-[11px] text-soft">Your coach will see these answers. This is a beta product.</p>
+        <p className="-mt-3 text-center text-[11px] text-soft">This is a beta product.</p>
         <p className="pb-6 text-center text-[11px] text-soft">
           CoachOS AI (Beta) · your coach reads a short AI summary of this, never a robot reply.
         </p>

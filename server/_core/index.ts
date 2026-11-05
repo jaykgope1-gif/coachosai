@@ -8,12 +8,13 @@ import { serveStatic, setupVite } from "./vite";
 import { assertSessionSecret } from "./auth";
 import { coachFromRequest } from "./context";
 import { pingDb } from "../db";
-import { alertSafe, errorMessage, logTrpcError, sendAlert } from "./errorLog";
+import { alertSafe, errorMessage, installLogRedaction, logTrpcError, sendAlert } from "./errorLog";
 import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
 import { parseTrustProxy } from "../limits";
 
 async function startServer() {
+  installLogRedaction();
   assertSessionSecret();
   if (!process.env.GEMINI_API_KEY) {
     console.warn("[Startup] GEMINI_API_KEY is not set: AI program drafts and check-in summaries are switched off.");
@@ -100,7 +101,7 @@ async function startServer() {
     console.error(
       "[Error] Unhandled request error",
       JSON.stringify({ method: req.method, path: req.path, message: errorMessage(error) }),
-      error instanceof Error ? error.stack : ""
+      error instanceof Error ? (error.stack ?? "") : ""
     );
     void sendAlert(`express:${req.path}`, `${req.method} ${req.path} failed: ${alertSafe(errorMessage(error))}`);
     if (res.headersSent) return next(error);
