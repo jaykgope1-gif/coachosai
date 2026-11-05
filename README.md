@@ -59,6 +59,7 @@ Put these in `.env` locally (never commit it) or in your host's settings in prod
 
 | Name | What it's for |
 | --- | --- |
+| `DATABASE_CA_CERT` | CA certificate (PEM) of a managed database. When set, the connection uses verified TLS with it (needed on DigitalOcean). Leave empty locally. |
 | `PORT` | Port to listen on (default 3000). |
 | `NODE_ENV` | `production` when hosted (set by `pnpm start` and the Dockerfile). |
 | `TRUST_PROXY` | Number of proxies in front of the app (usually `1` on a hosting platform). Leave empty locally. Never `true`. |

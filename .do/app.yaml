@@ -1,0 +1,41 @@
+# DigitalOcean App Platform spec for CoachOS AI (see DEPLOY.md section 3).
+# Secrets are NOT stored here: APP_SESSION_SECRET and GEMINI_API_KEY are added as
+# encrypted variables in the App Platform dashboard after the app is created.
+name: coachos
+region: lon            # change to the region of your database cluster
+services:
+  - name: web
+    github:
+      repo: jaykgope1-gif/coachosai
+      branch: main
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    http_port: 3000
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    health_check:
+      http_path: /api/health
+      initial_delay_seconds: 40
+    envs:
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        value: ${coachos-db.DATABASE_URL}
+      - key: DATABASE_CA_CERT
+        scope: RUN_TIME
+        value: ${coachos-db.CA_CERT}
+      - key: TRUST_PROXY
+        scope: RUN_TIME
+        value: "1"
+      - key: TZ
+        scope: RUN_TIME
+        value: Africa/Johannesburg   # change to your coaches' time zone
+      - key: PHOTOS_ENABLED
+        scope: RUN_TIME
+        value: "false"
+databases:
+  - name: coachos-db
+    engine: MYSQL
+    production: true
+    cluster_name: coachos-db
+    db_name: coachos
+    db_user: coachos_app

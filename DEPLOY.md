@@ -38,7 +38,8 @@ Set these in App Platform → your app → **Settings → App-Level Environment 
 
 | Name | Notes |
 | --- | --- |
-| `DATABASE_URL` | From the database's **Connection details** (see step 3.4). Must use SSL. |
+| `DATABASE_URL` | `${coachos-db.DATABASE_URL}` once the database is attached to the app (step 3.4). |
+| `DATABASE_CA_CERT` | `${coachos-db.CA_CERT}` (step 3.4). The database's CA certificate, so the app can verify its encrypted connection. Without it, DigitalOcean connections fail. |
 | `APP_SESSION_SECRET` | 64+ random characters, **encrypted**. Make one on your laptop: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. Never reuse your laptop's value. |
 | `GEMINI_API_KEY` | Encrypted. Without it the app runs but AI features are off. |
 | `TRUST_PROXY` | Start with `1`, then confirm with Admin → Coaches → **Connection check** (step 5). |
@@ -84,12 +85,18 @@ folder, used only with `PHOTO_STORAGE=local`, which production refuses).
 5. Add the environment variables from section 2 (you'll fill `DATABASE_URL` next).
 
 ### 3.4 Connect the app to the database
-1. Database → **Connection details** → choose user `coachos_app`, database `coachos`,
-   format **Connection string**.
-2. Build `DATABASE_URL` in this shape (SSL is required):
-   `mysql://coachos_app:PASSWORD@HOST:25060/coachos?ssl={"rejectUnauthorized":true}`
-3. Paste it as an **encrypted** variable in the app.
-4. Database → **Settings → Trusted sources** → add your app, so only it can connect.
+1. In the app: **Add Resources → Database → Previously created DigitalOcean database** →
+   cluster `coachos-db`, database `coachos`, user `coachos_app`. Name the component
+   `coachos-db`. This also adds the app to the database's **Trusted sources**.
+2. Set these two app variables exactly as written (DigitalOcean fills in the real values, so
+   no password is ever copied by hand):
+   - `DATABASE_URL` = `${coachos-db.DATABASE_URL}`
+   - `DATABASE_CA_CERT` = `${coachos-db.CA_CERT}`
+3. Database → **Settings → Trusted sources**: check the app is listed and nothing else.
+
+*Shortcut:* the repo has a ready-made spec in [.do/app.yaml](.do/app.yaml) with all of the
+above. With the `doctl` command-line tool you can run `doctl apps create --spec .do/app.yaml`
+(change `region` and `TZ` first), then add the two secrets from section 2 in the dashboard.
 
 ### 3.5 Deploy
 1. Click **Create Resources / Deploy**. The first build takes 5–10 minutes.

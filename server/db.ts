@@ -1,6 +1,8 @@
 import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
-import { drizzle } from "drizzle-orm/mysql2";
+import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
+import mysql from "mysql2/promise";
+import { dbConnectionOptions } from "./_core/dbConnection";
 import {
   aiUsage,
   bodyweightLogs,
@@ -50,12 +52,12 @@ import {
 /** How much self-logged history the coach's client profile loads. */
 const COACH_LOG_HISTORY_DAYS = 180;
 
-let _db: ReturnType<typeof drizzle> | null = null;
+let _db: MySql2Database | null = null;
 
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(process.env.DATABASE_URL);
+      _db = drizzle(mysql.createPool(dbConnectionOptions(process.env.DATABASE_URL)));
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;

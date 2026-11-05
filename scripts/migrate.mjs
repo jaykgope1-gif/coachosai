@@ -16,7 +16,17 @@ if (!url) {
 }
 
 const migrationsFolder = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "drizzle");
-const connection = await mysql.createConnection(url);
+// Same rules as server/_core/dbConnection.ts (managed-database CA certificate support).
+function connectionOptions(databaseUrl, caCert) {
+  const parsed = new URL(databaseUrl);
+  parsed.searchParams.delete("ssl-mode");
+  const ca = caCert?.trim().replace(/\\n/g, "\n");
+  if (!ca) return { uri: parsed.toString() };
+  parsed.searchParams.delete("ssl");
+  return { uri: parsed.toString(), ssl: { ca, rejectUnauthorized: true } };
+}
+
+const connection = await mysql.createConnection(connectionOptions(url, process.env.DATABASE_CA_CERT));
 try {
   await migrate(drizzle(connection), { migrationsFolder });
   console.log("[Migrate] Database is up to date");
