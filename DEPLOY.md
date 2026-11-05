@@ -43,7 +43,7 @@ Set these in App Platform → your app → **Settings → App-Level Environment 
 | `APP_SESSION_SECRET` | 64+ random characters, **encrypted**. Make one on your laptop: `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. Never reuse your laptop's value. |
 | `GEMINI_API_KEY` | Encrypted. Without it the app runs but AI features are off. |
 | `TRUST_PROXY` | Start with `1`, then confirm with Admin → Coaches → **Connection check** (step 5). |
-| `TZ` | Your time zone, e.g. `Africa/Johannesburg` or `Europe/London`, so "today" matches your coaches' day. |
+| `TZ` | Your time zone, e.g. `Africa/Johannesburg` or `Europe/London`, so "today" matches your coaches' day. The app stores and reads times in UTC whatever this is, so it's safe that the database runs in UTC. |
 
 **Set by the Dockerfile (leave alone):** `NODE_ENV=production`, `PORT=3000`.
 

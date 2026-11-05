@@ -8,6 +8,8 @@ vi.mock("./db", async importOriginal => ({
   getClientByToken: vi.fn(),
   createCheckIn: vi.fn(),
   updateCheckInSummary: vi.fn(),
+  aiCallsToday: vi.fn(),
+  addCoachAiRequest: vi.fn(),
 }));
 
 vi.mock("./ai", async importOriginal => ({
@@ -38,6 +40,28 @@ describe("public check-in submission", () => {
     vi.mocked(db.createCheckIn).mockReset().mockResolvedValue(42);
     vi.mocked(db.updateCheckInSummary).mockReset().mockResolvedValue(undefined);
     vi.mocked(ai.summarizeCheckIn).mockReset();
+    vi.mocked(db.aiCallsToday).mockReset().mockResolvedValue(0);
+    vi.mocked(db.addCoachAiRequest).mockReset().mockResolvedValue(1);
+  });
+
+  it("counts the summary towards the client's coach, and keeps it pending once that coach's allowance is used", async () => {
+    vi.mocked(db.addCoachAiRequest).mockResolvedValue(61);
+
+    const result = await publicCaller().checkIns.submit({ token: "token-abcdefgh", consent: true, answers });
+
+    expect(db.addCoachAiRequest).toHaveBeenCalledWith(1, "summary");
+    expect(result).toEqual({ saved: true, summaryPending: true });
+    expect(ai.summarizeCheckIn).not.toHaveBeenCalled();
+  });
+
+  it("allows 5 submissions per link per hour whatever address they come from", async () => {
+    vi.mocked(ai.summarizeCheckIn).mockResolvedValue({ summary: "ok", flag: "ok", flagReason: "" });
+    for (let i = 0; i < 5; i++) {
+      const caller = appRouter.createCaller({ req: { ip: `198.51.100.${i}`, headers: {}, socket: {} } as never, res: {} as never, coach: null });
+      await caller.checkIns.submit({ token: "token-abcdefgh", consent: true, answers });
+    }
+    const fresh = appRouter.createCaller({ req: { ip: "198.51.100.99", headers: {}, socket: {} } as never, res: {} as never, coach: null });
+    await expect(fresh.checkIns.submit({ token: "token-abcdefgh", consent: true, answers })).rejects.toThrow(/reached the limit/);
   });
 
   it("saves the answers as 'summary pending' when the AI is down, and never loses them", async () => {

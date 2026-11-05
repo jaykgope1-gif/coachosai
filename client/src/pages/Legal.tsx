@@ -66,6 +66,12 @@ export function PrivacyPage() {
             help with) and the AI-written summary.
           </li>
           <li>
+            <strong>Health information:</strong> injury notes and pain or niggles from check-ins are information about a
+            client's health. We collect only what a coach needs to plan training safely, and ask coaches and clients not to
+            enter diagnoses, medication or medical records. [Add the legal basis for processing health information in the
+            operator's country, e.g. explicit consent.]
+          </li>
+          <li>
             <strong>Programs and notes:</strong> training programs and private coach notes.
           </li>
           <li>
@@ -92,6 +98,10 @@ export function PrivacyPage() {
           <li>any extra instructions the coach types for a program, and</li>
           <li>the client's <strong>check-in answers</strong>.</li>
         </ul>
+        <p className="mt-2">
+          Notes and answers are sent as written, so anything typed into them (including a name) reaches Google. That's one more
+          reason to keep them to training details.
+        </p>
         <p className="mt-2">
           Progress photos and training logs are <strong>never</strong> sent to Google or any AI service. Google's handling of
           this data depends on the service tier we use: [state whether the free or paid Gemini tier is used; on the free tier
@@ -125,6 +135,21 @@ export function PrivacyPage() {
           shows only their own entries and never their photos; coaches can switch off an old link at any time. We do not sell
           data or use it for advertising.
         </p>
+        <ul className="mt-2">
+          <li>
+            <strong>Program links:</strong> when a coach assigns a program, they can share a read-only link. Anyone who has it
+            sees the program, the client's first name and goal, and the coach's name. It never shows the coach's notes, check-ins,
+            logs or photos. The coach can turn the link off at any time.
+          </li>
+          <li>
+            <strong>Coach notes</strong> (on a client or a program) are only ever shown to that coach.
+          </li>
+          <li>
+            <strong>Support access:</strong> if a coach is locked out, the operator can set a temporary password for them, which
+            gives access to that account. We do this only when the coach asks, record that it happened, and the coach sets a new
+            password afterwards.
+          </li>
+        </ul>
       </section>
 
       <section>
@@ -159,7 +184,10 @@ export function TermsPage() {
       <section>
         <h2>Coaches' responsibilities</h2>
         <ul>
-          <li>Use first names or initials only for clients during the beta, and avoid entering medical or ID details.</li>
+          <li>
+            Use first names or initials only for clients during the beta. Keep injury notes to what matters for training, and
+            don't enter diagnoses, medication or ID details.
+          </li>
           <li>Have your clients' permission to record their information and share their private links with them.</li>
           <li>Keep your password private and use "Log out of all devices" if you think someone else has access.</li>
           <li>Don't misuse the service, try to access other coaches' data, or upload unlawful content.</li>

@@ -6,7 +6,7 @@ const CA = "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----";
 describe("dbConnectionOptions", () => {
   it("passes a plain local URL through unchanged", () => {
     const opts = dbConnectionOptions("mysql://root:pw@localhost:3306/coachos", undefined);
-    expect(opts).toEqual({ uri: "mysql://root:pw@localhost:3306/coachos" });
+    expect(opts).toEqual({ uri: "mysql://root:pw@localhost:3306/coachos", timezone: "Z", dateStrings: ["DATE"] });
   });
 
   it("drops DigitalOcean's ssl-mode parameter, which mysql2 doesn't understand", () => {

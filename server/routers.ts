@@ -11,6 +11,7 @@ import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { enforceLimit, requestIp } from "./limits";
+import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { MAX_PHOTOS_PER_CLIENT, photosEnabled } from "./photos";
 import { listPhotosWithLinks, processPhotoDeletions } from "./photoService";
 import {
@@ -56,16 +57,28 @@ const clientInputSchema = z.object({
 
 function limited(
   kind: Parameters<typeof enforceLimit>[0],
-  req: Parameters<typeof requestIp>[0],
+  req: Parameters<typeof requestIp>[0] | null,
   ...ids: Array<string | number>
 ) {
   try {
-    enforceLimit(kind, requestIp(req), ...ids);
+    // A null request means the limit is per id only, whatever address it comes from.
+    if (req) enforceLimit(kind, requestIp(req), ...ids);
+    else enforceLimit(kind, ...ids);
   } catch (error) {
     throw new TRPCError({
       code: "TOO_MANY_REQUESTS",
       message: error instanceof Error ? error.message : "Please try again later.",
     });
+  }
+}
+
+/** Counts an AI request against the coach's daily allowance (and the global one). */
+async function aiAllowance(coachId: number, kind: AiKind) {
+  try {
+    await reserveAiRequest(coachId, kind);
+  } catch (error) {
+    if (error instanceof AiLimitError) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
+    throw error;
   }
 }
 
@@ -544,11 +557,11 @@ export const appRouter = router({
     generateProgram: protectedProcedure
       .input(programInputSchema)
       .mutation(async ({ ctx, input }) => {
-        limited("aiProgram", ctx.req, ctx.coach.id);
         const client = await db.getClientRow(ctx.coach.id, input.clientId);
         if (!client) {
           throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
         }
+        await aiAllowance(ctx.coach.id, "program");
         try {
           const draft = await generateProgramDraft({
             clientName: client.name,
@@ -613,7 +626,6 @@ export const appRouter = router({
     resummarize: protectedProcedure
       .input(z.object({ checkInId: z.number().int().positive() }))
       .mutation(async ({ ctx, input }) => {
-        limited("aiSummary", ctx.req, ctx.coach.id);
         const checkIn = await db.getCheckInById(ctx.coach.id, input.checkInId);
         if (!checkIn) {
           throw new TRPCError({ code: "NOT_FOUND", message: "That check-in is not on your roster." });
@@ -622,6 +634,7 @@ export const appRouter = router({
         if (!client) {
           throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
         }
+        await aiAllowance(ctx.coach.id, "summary");
         try {
           const result = await summarizeCheckIn({
             clientName: client.name,
@@ -667,7 +680,7 @@ export const appRouter = router({
           });
         }
         return {
-          clientName: client.name,
+          clientName: db.firstName(client.name),
           coachName: await db.getCoachName(client.coachId),
           goal: client.goal,
           daysPerWeek: client.daysPerWeek,
@@ -685,7 +698,8 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        limited("publicSubmit", ctx.req, input.token);
+        // Per link, not per address: switching IP doesn't buy more submissions.
+        limited("publicSubmit", null, input.token);
         if (input.website) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Please complete the form normally." });
         }
@@ -716,6 +730,8 @@ export const appRouter = router({
           source: "form",
         });
         try {
+          // The summary counts towards the client's coach; over the limit it stays pending.
+          await reserveAiRequest(client.coachId, "summary");
           const result = await summarizeCheckIn({
             clientName: client.name,
             goal: client.goal,

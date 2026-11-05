@@ -2,8 +2,9 @@ import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-or
 import { nanoid } from "nanoid";
 import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
-import { dbConnectionOptions } from "./_core/dbConnection";
+import { SESSION_TIME_ZONE_SQL, dbConnectionOptions } from "./_core/dbConnection";
 import {
+  aiCoachUsage,
   aiUsage,
   bodyweightLogs,
   checkIns,
@@ -57,7 +58,14 @@ let _db: MySql2Database | null = null;
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
-      _db = drizzle(mysql.createPool(dbConnectionOptions(process.env.DATABASE_URL)));
+      const pool = mysql.createPool(dbConnectionOptions(process.env.DATABASE_URL));
+      // Queued ahead of anything else sent on the new connection (see dbConnection.ts).
+      pool.on("connection", connection => {
+        connection.query(SESSION_TIME_ZONE_SQL, (error: Error | null) => {
+          if (error) console.error("[Database] Could not set the session time zone:", error.message);
+        });
+      });
+      _db = drizzle(pool);
     } catch (error) {
       console.warn("[Database] Failed to connect:", error);
       _db = null;
@@ -281,17 +289,33 @@ export function deriveStatus(input: {
   latestFlag: CheckInFlag | null;
   sessionsPlanned: number;
   sessionsCompleted: number;
+  /** When the client was added (startedOn). A client who has never checked in is judged from this day. */
+  addedAt?: Date | null;
 }): { status: ClientStatus; reason: string } {
   const since = daysSince(input.lastCheckInAt);
   const adherence =
     input.sessionsPlanned > 0 ? input.sessionsCompleted / input.sessionsPlanned : 1;
 
   if (since === null) {
-    return { status: "at_risk", reason: "Never submitted a check-in" };
+    // Same 5- and 10-day thresholds as everyone else, counted from the day the
+    // client was added, so a client added a minute ago isn't "at risk".
+    const added = daysSince(input.addedAt);
+    if (added === null || added >= 10) {
+      return {
+        status: "at_risk",
+        reason: added === null ? "Never submitted a check-in" : `No check-in since being added ${added} days ago`,
+      };
+    }
+    if (added >= 5) {
+      return { status: "needs_attention", reason: `No first check-in yet (added ${added} days ago)` };
+    }
+    return { status: "on_track", reason: "New client — waiting for their first check-in" };
   }
   if (since >= 10) {
     return { status: "at_risk", reason: `Gone quiet — no check-in for ${since} days` };
   }
+  // Only the sample roster stores a missed streak; for real clients the
+  // day-based rules above already cover three missed weekly check-ins.
   if (input.missedCheckIns >= 3) {
     return {
       status: "at_risk",
@@ -373,6 +397,7 @@ function toSummary(row: ClientRow, agg: ClientAggregates): ClientSummary {
     latestFlag: agg.latestFlag,
     sessionsPlanned: sessions.planned,
     sessionsCompleted: sessions.completed,
+    addedAt: row.startedOn,
   });
   return {
     id: row.id,
@@ -595,7 +620,23 @@ export async function deleteSampleClients(coachId: number): Promise<number> {
   return ids.length;
 }
 
-export async function getPublicProgram(shareToken: string) {
+/** What anyone holding a program link may see. */
+export type PublicProgram = {
+  title: string;
+  summary: string;
+  days: ProgramDay[];
+  clientFirstName: string;
+  clientGoal: string;
+  coachName: string;
+  updatedAt: string;
+};
+
+/**
+ * The read-only program behind a share link. Deliberately an explicit list of
+ * fields: the program's coach notes ("Notes for you"), ids, the token and the
+ * client's full name never leave the server through this public route.
+ */
+export async function getPublicProgram(shareToken: string): Promise<PublicProgram | null> {
   const db = await getDb();
   if (!db) return null;
   const rows = await db
@@ -607,7 +648,20 @@ export async function getPublicProgram(shareToken: string) {
     .limit(1);
   const row = rows[0];
   if (!row) return null;
-  return { ...toSavedProgram(row.program, row.client.name), clientGoal: row.client.goal, coachName: await getCoachName(row.client.coachId) };
+  return {
+    title: row.program.title,
+    summary: row.program.summary,
+    days: row.program.days,
+    clientFirstName: firstName(row.client.name),
+    clientGoal: row.client.goal,
+    coachName: await getCoachName(row.client.coachId),
+    updatedAt: new Date(row.program.updatedAt).toISOString(),
+  };
+}
+
+/** "Sam Example" -> "Sam": public pages never show a client's full name. */
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || "there";
 }
 
 export async function revokeProgramShare(coachId: number, programId: number): Promise<boolean> {
@@ -1081,6 +1135,32 @@ export async function recordAiUsage(entry: {
     });
 }
 
+/** Model calls (retries included) sent today across every coach. */
+export async function aiCallsToday(): Promise<number> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ value: sql<number>`coalesce(sum(${aiUsage.calls}), 0)` })
+    .from(aiUsage)
+    .where(eq(aiUsage.day, todayIso()));
+  return Number(rows[0]?.value ?? 0);
+}
+
+/** Counts one AI request against a coach's daily total and returns the new total. */
+export async function addCoachAiRequest(coachId: number, kind: "program" | "summary"): Promise<number> {
+  const db = await requireDb();
+  const day = todayIso();
+  await db
+    .insert(aiCoachUsage)
+    .values({ day, coachId, kind, requests: 1 })
+    .onDuplicateKeyUpdate({ set: { requests: sql`${aiCoachUsage.requests} + 1` } });
+  const rows = await db
+    .select({ requests: aiCoachUsage.requests })
+    .from(aiCoachUsage)
+    .where(and(eq(aiCoachUsage.day, day), eq(aiCoachUsage.coachId, coachId), eq(aiCoachUsage.kind, kind)))
+    .limit(1);
+  return rows[0]?.requests ?? 1;
+}
+
 /** Daily totals for the last `days` days, newest first. */
 export async function listAiUsage(days = 30) {
   const db = await requireDb();
@@ -1129,6 +1209,7 @@ export async function deleteCoachCompletely(coachId: number): Promise<{ clients:
   await db.transaction(async tx => {
     await deleteClientsData(tx, ids);
     await tx.delete(feedback).where(eq(feedback.coachId, coachId));
+    await tx.delete(aiCoachUsage).where(eq(aiCoachUsage.coachId, coachId));
     await tx.delete(coaches).where(eq(coaches.id, coachId));
   });
   return { clients: ids.length };

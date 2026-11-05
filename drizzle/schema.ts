@@ -241,6 +241,24 @@ export const aiUsage = mysqlTable(
   table => [uniqueIndex("aiUsage_day_kind").on(table.day, table.kind)]
 );
 
+/**
+ * AI requests per coach per day (a program draft or a check-in summary, retries
+ * included in one request). Kept in the database so the per-coach daily caps
+ * hold across restarts and can't be reset by switching IP address. Summaries of
+ * a client's public check-in count towards that client's coach.
+ */
+export const aiCoachUsage = mysqlTable(
+  "aiCoachUsage",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    day: dateOnly("day").notNull(),
+    coachId: int("coachId").notNull(),
+    kind: mysqlEnum("kind", ["program", "summary"]).notNull(),
+    requests: int("requests").notNull().default(0),
+  },
+  table => [uniqueIndex("aiCoachUsage_day_coach_kind").on(table.day, table.coachId, table.kind)]
+);
+
 export type Coach = typeof coaches.$inferSelect;
 export type BetaInviteRow = typeof betaInvites.$inferSelect;
 export type ClientRow = typeof clients.$inferSelect;

@@ -54,6 +54,7 @@ Put these in `.env` locally (never commit it) or in your host's settings in prod
 | `GEMINI_API_KEY` | Google Gemini API key (from aistudio.google.com). Without it the app runs, but program drafts and check-in summaries are off (check-ins are still saved as "summary pending"). |
 | `COACHOS_MODEL` | Optional. Gemini model name; default `gemini-3-flash-preview`. |
 | `AI_PRICE_INPUT_PER_MILLION`, `AI_PRICE_OUTPUT_PER_MILLION` | Optional. US$ per million tokens used for the cost estimate on Admin → AI usage (defaults 0.50 and 3.00). |
+| `AI_DAILY_CALL_LIMIT` | Optional. Most model calls per day across all coaches, retries included (default 600). When reached, AI pauses until midnight; check-ins are still saved. |
 
 ### Optional
 
@@ -86,9 +87,15 @@ Admin → AI usage.
 
 ## Beta hardening
 
-- Rate limits per coach/IP/link (12 program drafts and 40 summaries per day per coach; separate
-  limits for logins, public forms, training logs and photo uploads). Client IPs come from
-  `X-Forwarded-For` only through `TRUST_PROXY`.
+- AI allowances are kept in the database, so restarts and new IP addresses don't reset them:
+  12 program drafts and 60 summaries per coach per day (a client's check-in counts towards their
+  coach; over the limit it is saved as "summary pending"), plus a ceiling on model calls per day
+  for everyone (`AI_DAILY_CALL_LIMIT`, default 600). Set a spend cap at Google as well.
+- In-memory limits for logins, public forms (check-ins: 5 per link per hour from any address),
+  training logs and photo uploads. Client IPs come from `X-Forwarded-For` only through `TRUST_PROXY`.
+- Times are stored and read in UTC; `TZ` only decides what "today" is.
+- Public program links show the program, the client's first name and goal, and the coach's name —
+  never coach notes.
 - Sign-up requires a valid, single-use invite; signing up with an existing email doesn't use it.
 - Sessions can be ended everywhere (password change, founder reset, "Log out of all devices").
 - Public check-ins are saved before summarising, so an AI outage never loses answers.

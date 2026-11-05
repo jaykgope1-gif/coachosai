@@ -1,8 +1,10 @@
 import type { Request } from "express";
 
+/**
+ * In-memory limits against abuse (reset on restart). The AI cost limits are
+ * kept in the database instead: see aiBudget.ts.
+ */
 export type LimitKind =
-  | "aiProgram"
-  | "aiSummary"
   | "demoLogin"
   | "publicForm"
   | "publicSubmit"
@@ -14,8 +16,6 @@ export type LimitKind =
 type Bucket = { count: number; resetAt: number };
 
 const WINDOW_MS: Record<LimitKind, number> = {
-  aiProgram: 24 * 60 * 60 * 1000,
-  aiSummary: 24 * 60 * 60 * 1000,
   demoLogin: 24 * 60 * 60 * 1000,
   publicForm: 60 * 60 * 1000,
   publicSubmit: 60 * 60 * 1000,
@@ -26,8 +26,6 @@ const WINDOW_MS: Record<LimitKind, number> = {
 };
 
 const MAX: Record<LimitKind, number> = {
-  aiProgram: 12,
-  aiSummary: 40,
   demoLogin: 20,
   publicForm: 60,
   publicSubmit: 5,
@@ -67,8 +65,16 @@ export function parseTrustProxy(value: string | undefined): boolean | number | s
   return raw;
 }
 
+/** Above this many buckets, expired ones are swept so made-up tokens can't grow memory forever. */
+const SWEEP_AT = 10_000;
+
+function sweepExpired(now: number) {
+  for (const [key, bucket] of buckets) if (bucket.resetAt <= now) buckets.delete(key);
+}
+
 export function enforceLimit(kind: LimitKind, ...identifiers: Array<string | number>): void {
   const now = Date.now();
+  if (buckets.size >= SWEEP_AT) sweepExpired(now);
   const key = `${kind}:${identifiers.join(":")}`;
   const current = buckets.get(key);
   if (!current || current.resetAt <= now) {
@@ -89,11 +95,9 @@ export function resetLimitsForTests(): void {
 }
 
 export const limitDescription = {
-  aiProgram: `${MAX.aiProgram} program drafts per coach/IP per day`,
-  aiSummary: `${MAX.aiSummary} summaries per coach/IP per day`,
   demoLogin: `${MAX.demoLogin} demo entries per IP per day`,
   publicForm: `${MAX.publicForm} form reads per token/IP per hour`,
-  publicSubmit: `${MAX.publicSubmit} submissions per token/IP per hour`,
+  publicSubmit: `${MAX.publicSubmit} submissions per link per hour, from any address`,
   publicLogRead: `${MAX.publicLogRead} log page loads per token/IP per hour`,
   publicLogWrite: `${MAX.publicLogWrite} log saves/edits per token/IP per hour`,
   publicPhotoUpload: `${MAX.publicPhotoUpload} photo uploads per token/IP per hour`,
