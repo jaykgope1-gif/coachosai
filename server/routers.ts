@@ -720,12 +720,17 @@ export const appRouter = router({
             clientName: client.name,
             goal: client.goal,
             daysPerWeek: client.daysPerWeek,
-            signals: item.signals.slice(0, 5).map(signal => ({ title: signal.title, evidence: signal.evidence })),
+            signals: item.signals.slice(0, 5).map(signal => ({
+              title: signal.title,
+              evidence: signal.evidence,
+              coachOnly: ["no_program", "unread_checkin", "program_stale"].includes(signal.code),
+            })),
             linkPlaceholder,
           });
+          const name = db.firstName(client.name);
           return {
-            nextStep: draft.nextStep,
-            message: draft.message.replaceAll(FIRST_NAME_PLACEHOLDER, db.firstName(client.name)),
+            nextStep: draft.nextStep.replaceAll(FIRST_NAME_PLACEHOLDER, name),
+            message: draft.message.replaceAll(FIRST_NAME_PLACEHOLDER, name),
           };
         } catch (error) {
           if (error instanceof AiUnavailableError) {

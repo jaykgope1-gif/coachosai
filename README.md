@@ -104,7 +104,9 @@ data behind it:
 
 **AI on top:** the rules decide who is in the queue and why. When the coach opens "Suggested
 message", Gemini rewrites that client's next step and message from the same signals (initials
-only, never names; client text is marked as untrusted). The rule-based text shows at once and
+only, never names; client text is marked as untrusted; admin reasons such as "no program" or "not
+read yet" are marked coach-only and kept out of the client's message; any initials the model writes
+are swapped back to the first name). The rule-based text shows at once and
 stays when AI is off, over the limit or failing, and the AI never overwrites what the coach has
 started typing. Each draft is one "message" request: 40 per coach per day, shown separately in
 Admin → AI usage.

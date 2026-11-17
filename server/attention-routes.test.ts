@@ -134,11 +134,27 @@ describe("AI message drafts in This week", () => {
     const draft = await caller().attention.aiDraft({ clientId: 11 });
     expect(draft).toEqual({ nextStep: "Ask about the knee and lighten lower-body work", message: "Hi Sam, sorry to hear about the left knee. How is it today?" });
     const sent = String(fetchMock.mock.calls[0][1].body);
-    expect(sent).toContain("Client: S.T.");
+    expect(sent).toContain("call the client {firstName}): S.T.");
     expect(sent).toContain("Reported pain or a niggle");
+    // Admin reasons are marked so they stay out of the client's message.
+    expect(sent).toContain("[coach-only] Check-in not read yet");
+    expect(sent).not.toContain("[coach-only] Reported pain");
     expect(sent).not.toMatch(/Sam|Taylor/);
     expect(db.addCoachAiRequest).toHaveBeenCalledWith(7, "message");
     expect(db.recordAiUsage).toHaveBeenCalledWith(expect.objectContaining({ kind: "message", ok: true }));
+  });
+
+  it("never lets the client's initials through as their name", async () => {
+    fakeGemini({ nextStep: "Check on S.T.'s knee", message: "Hi S.T., you mentioned your left knee. How is it today?" });
+    const draft = await caller().attention.aiDraft({ clientId: 11 });
+    expect(draft).toEqual({ nextStep: "Check on Sam's knee", message: "Hi Sam, you mentioned your left knee. How is it today?" });
+  });
+
+  it("fixes the greeting, and leaves ordinary words alone for one-letter initials", async () => {
+    const { withFirstNamePlaceholder } = await import("./ai");
+    expect(withFirstNamePlaceholder("Hi there, how was the week?", "S.T.")).toBe("Hi {firstName}, how was the week?");
+    expect(withFirstNamePlaceholder("Hey T. E.! Nice work.", "T.E.")).toBe("Hey {firstName}! Nice work.");
+    expect(withFirstNamePlaceholder("Hi A., A quick note: TEN reps is fine.", "A.")).toBe("Hi {firstName}, A quick note: TEN reps is fine.");
   });
 
   it("adds the client's link placeholder if the model leaves it out", async () => {

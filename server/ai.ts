@@ -458,7 +458,8 @@ export async function draftAttentionMessage(input: {
   clientName: string;
   goal: string;
   daysPerWeek: number;
-  signals: { title: string; evidence: string }[];
+  /** Most important first. `coachOnly` reasons are admin (no program, unread check-in): never for the client's message. */
+  signals: { title: string; evidence: string; coachOnly?: boolean }[];
   /** A link the message must include, as its placeholder (e.g. "{checkInLink}"), or null. */
   linkPlaceholder: string | null;
 }): Promise<AttentionDraft> {
@@ -466,6 +467,9 @@ export async function draftAttentionMessage(input: {
     "You help a fitness coach decide what to do this week for one client, and draft the message they can send.",
     "Return nextStep: one short imperative line for the coach (under 15 words).",
     `Return message: a warm, plain, specific message from the coach to the client, under 80 words, starting with "Hi ${FIRST_NAME_PLACEHOLDER},".`,
+    "Base nextStep and the message on the first reason that is not marked [coach-only]: it is the most important.",
+    "Reasons marked [coach-only] are the coach's own admin (for example no program in the app, an unread check-in).",
+    "They may only shape nextStep when there is no other reason; never mention them, the app or 'the system' in the message.",
     "Mention what the client actually reported. Ask one clear question. No emojis, no hashtags, no sign-off.",
     "Never diagnose or give medical advice. If pain is mentioned, suggest seeing a physio or doctor if it is sharp or getting worse.",
     "Never invent facts that are not in the signals.",
@@ -475,14 +479,17 @@ export async function draftAttentionMessage(input: {
       : "Do not include any links.",
   ].join(" ");
 
+  const initials = clientInitials(input.clientName);
   const user = [
-    `Client: ${clientInitials(input.clientName)}`,
+    `Client initials, for reference only (never write them; call the client ${FIRST_NAME_PLACEHOLDER}): ${initials}`,
     `Goal: ${input.goal}`,
     `Sessions planned per week: ${input.daysPerWeek}`,
     "",
     "Why they need the coach this week (most important first):",
     "<CHECKIN_TEXT>",
-    ...input.signals.map(signal => `- ${cleanClientText(signal.title)}: ${cleanClientText(signal.evidence)}`),
+    ...input.signals.map(
+      signal => `- ${signal.coachOnly ? "[coach-only] " : ""}${cleanClientText(signal.title)}: ${cleanClientText(signal.evidence)}`
+    ),
     "</CHECKIN_TEXT>",
   ].join("\n");
 
@@ -495,7 +502,24 @@ export async function draftAttentionMessage(input: {
     validateAttentionDraft,
     { maxTokens: MESSAGE_MAX_TOKENS, kind: "message" }
   );
-  let message = draft.message;
+  let message = withFirstNamePlaceholder(draft.message, initials);
   if (input.linkPlaceholder && !message.includes(input.linkPlaceholder)) message = `${message} ${input.linkPlaceholder}`;
-  return { nextStep: draft.nextStep, message };
+  return { nextStep: withFirstNamePlaceholder(draft.nextStep, initials), message };
+}
+
+/**
+ * The model sometimes writes the initials it was given ("Hi T.E.,") instead of
+ * the placeholder. Put the placeholder back wherever the initials appear, and
+ * make sure the greeting uses it, so the client never gets "Hi T.E.".
+ */
+export function withFirstNamePlaceholder(text: string, initials: string): string {
+  const letters = initials.replace(/\./g, "");
+  // One letter must carry its full stop ("A."), or "A quick note" would match.
+  const dot = letters.length > 1 ? "\\.?" : "\\.";
+  const initialsPattern = new RegExp(`\\b${letters.split("").map(letter => `${letter}${dot}\\s?`).join("")}(?![\\p{L}])`, "gu");
+  let out = text.replace(initialsPattern, `${FIRST_NAME_PLACEHOLDER} `).replace(new RegExp(`${FIRST_NAME_PLACEHOLDER.replace(/[{}]/g, "\\$&")} +([,.!?;:'’])`, "g"), `${FIRST_NAME_PLACEHOLDER}$1`).replace(/ {2,}/g, " ");
+  if (!out.includes(FIRST_NAME_PLACEHOLDER)) {
+    out = out.replace(/^(hi|hey|hello)\b[^,!\n]{0,24}([,!])/i, (_match, hello: string, mark: string) => `${hello} ${FIRST_NAME_PLACEHOLDER}${mark}`);
+  }
+  return out.trim();
 }
