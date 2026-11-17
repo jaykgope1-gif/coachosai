@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CheckInAnswers } from "@shared/coach";
 import {
+  statusFromSignals,
   CHECK_IN_LINK_PLACEHOLDER,
   buildAttentionItem,
   buildWeeklyQueue,
@@ -286,3 +287,24 @@ describe("program vs logged sessions", () => {
     expect(buildAttentionItem(client({ checkIns: [checkIn(1, { pain: "Knee" })] }), NOW).checkInOverdue).toBe(false);
   });
 });
+
+describe("the Clients page status", () => {
+  it("uses the same signals as This week: drifting is at risk, other pressing reasons need attention, low-only is on track", () => {
+    expect(statusFromSignals(clientSignals(client({ checkIns: [checkIn(15)] }), NOW))).toEqual({ status: "at_risk", reason: "Gone quiet: Last check-in 15 days ago" });
+    expect(statusFromSignals(clientSignals(client({ checkIns: [checkIn(1, { pain: "Wrist" })] }), NOW))).toEqual({
+      status: "needs_attention",
+      reason: "Reported pain or a niggle: “Wrist” (check-in yesterday)",
+    });
+    expect(statusFromSignals(clientSignals(client({ checkIns: [checkIn(1, {}, { isRead: false })] }), NOW))).toBeNull();
+    expect(statusFromSignals([])).toBeNull();
+  });
+
+  it("keeps a long reason short", () => {
+    const pain = statusFromSignals(clientSignals(client({ checkIns: [checkIn(1, { pain: "x".repeat(300) })] }), NOW))!.reason;
+    expect(pain.length).toBeLessThanOrEqual(140);
+    const flagged = statusFromSignals([{ code: "ai_flag", severity: "medium", title: "Check-in flagged", evidence: "y".repeat(300) }])!.reason;
+    expect(flagged.length).toBe(140);
+    expect(flagged.endsWith("…")).toBe(true);
+  });
+});
+

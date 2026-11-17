@@ -34,7 +34,14 @@ import {
 } from "../drizzle/schema";
 import type { AttentionHistoryEntry, AttentionOutcome } from "@shared/attention";
 import { DEFAULT_QUESTIONS, type CheckInQuestion } from "@shared/checkInForm";
-import { FIRST_CHECK_IN_NUDGE_DAYS, OVERDUE_DAYS, type AttentionActionInput, type AttentionClientInput } from "./attention";
+import {
+  FIRST_CHECK_IN_NUDGE_DAYS,
+  OVERDUE_DAYS,
+  clientSignals,
+  statusFromSignals,
+  type AttentionActionInput,
+  type AttentionClientInput,
+} from "./attention";
 import { plannedVsDone } from "./plannedVsDone";
 import type {
   BodyweightLog,
@@ -452,8 +459,25 @@ export async function listClients(coachId: number): Promise<ClientSummary[]> {
     .from(clients)
     .where(eq(clients.coachId, coachId))
     .orderBy(clients.name);
-  const aggregates = await loadAggregates(rows.map(r => r.id));
-  return rows.map(row => toSummary(row, aggregates.get(row.id)!));
+  const [aggregates, roster] = await Promise.all([loadAggregates(rows.map(r => r.id)), getAttentionRoster(coachId)]);
+  return rows.map(row => withQueueStatus(toSummary(row, aggregates.get(row.id)!), roster.find(entry => entry.id === row.id)));
+}
+
+/**
+ * Uses the This week signals for the status and its reason, so the Clients
+ * page and This week never disagree. A client with nothing pressing stays on
+ * track, with the plain "checked in 3d ago" reason.
+ */
+function withQueueStatus(summary: ClientSummary, entry: AttentionClientInput | undefined): ClientSummary {
+  if (!entry) return summary;
+  const queued = statusFromSignals(clientSignals(entry));
+  if (queued) return { ...summary, status: queued.status, statusReason: queued.reason };
+  return summary.status === "on_track" ? summary : { ...summary, status: "on_track", statusReason: onTrackReason(summary) };
+}
+
+function onTrackReason(summary: ClientSummary): string {
+  if (summary.daysSinceCheckIn === null) return "New client: waiting for their first check-in";
+  return `Checked in ${summary.daysSinceCheckIn === 0 ? "today" : `${summary.daysSinceCheckIn}d ago`}`;
 }
 
 /** Ownership check shared by every client-scoped procedure. */
@@ -531,8 +555,8 @@ export async function getClientDetail(
       .limit(6),
   ]);
 
-  const aggregates = await loadAggregates([clientId]);
-  const summary = toSummary(row, aggregates.get(clientId)!);
+  const [aggregates, [rosterEntry]] = await Promise.all([loadAggregates([clientId]), getAttentionRoster(coachId, clientId)]);
+  const summary = withQueueStatus(toSummary(row, aggregates.get(clientId)!), rosterEntry);
   const sessions = weeklySessions(row, aggregates.get(clientId)!.latestSessionsCompleted);
   const logs = await listClientLogs(clientId, shiftIsoDays(todayIso(), -COACH_LOG_HISTORY_DAYS));
   const hasLogs = logs.bodyweights.length > 0 || logs.lifts.length > 0;

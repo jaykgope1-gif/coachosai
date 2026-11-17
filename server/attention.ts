@@ -522,3 +522,21 @@ export function buildWeeklyQueue(
     handled,
   };
 }
+
+/** Signals that mean the client may be drifting away, not just having a hard week. */
+const DRIFTING: SignalCode[] = ["gone_quiet", "no_first_checkin", "missed_streak"];
+
+/**
+ * The client's status on the Clients page, from the same signals as "This
+ * week", so both pages always agree: at risk when they're drifting away,
+ * needs attention for any other high or medium signal, otherwise null (on
+ * track). The reason is the most important signal, in words.
+ */
+export function statusFromSignals(signals: AttentionSignal[]): { status: "at_risk" | "needs_attention"; reason: string } | null {
+  const top = signals.find(signal => signal.severity !== "low");
+  if (!top) return null;
+  const status = top.severity === "high" && DRIFTING.includes(top.code) ? "at_risk" : "needs_attention";
+  const reason = `${top.title}: ${top.evidence}`;
+  return { status, reason: reason.length > 140 ? `${reason.slice(0, 139).trimEnd()}…` : reason };
+}
+
