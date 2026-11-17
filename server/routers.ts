@@ -23,6 +23,7 @@ import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
 import { ruleFlagReasons } from "./checkInRules";
 import { MAX_IMPORT_ROWS, normalizePhone, validateClientRow } from "@shared/clientData";
+import { MAX_HINT, MAX_LABEL, MAX_QUESTIONS, MAX_TEXT_ANSWER, readSubmission, validateQuestions, type CheckInQuestion } from "@shared/checkInForm";
 import {
   CHECK_IN_LINK_PLACEHOLDER,
   LOG_LINK_PLACEHOLDER,
@@ -47,12 +48,24 @@ import {
   todayIso,
 } from "./logs";
 
-const checkInAnswersSchema = z.object({
-  energy: z.number().int().min(1).max(5),
-  sessionsCompleted: z.number().int().min(0).max(30),
-  sleep: z.number().int().min(1).max(5),
-  pain: z.string().max(500).default(""),
-  helpRequest: z.string().max(500).default(""),
+/**
+ * A client's answers keyed by question id (the standard five keep their old
+ * keys, so a form opened before the coach edited it still sends correctly).
+ * Checked against the coach's current form by readSubmission.
+ */
+const checkInAnswersSchema = z
+  .record(z.string().max(40), z.union([z.number(), z.string().max(MAX_TEXT_ANSWER), z.boolean(), z.null()]))
+  .refine(value => Object.keys(value).length <= 20, "Too many answers.");
+
+const questionSchema = z.object({
+  id: z.string().max(40),
+  type: z.enum(["scale", "number", "text", "yesno"]),
+  label: z.string().max(MAX_LABEL + 20),
+  hint: z.string().max(MAX_HINT + 20).default(""),
+  required: z.boolean().default(false),
+  role: z.enum(["energy", "sessionsCompleted", "sleep", "pain", "helpRequest"]).nullable().default(null),
+  lowLabel: z.string().max(40).optional(),
+  highLabel: z.string().max(40).optional(),
 });
 
 const programInputSchema = z.object({
@@ -821,15 +834,44 @@ export const appRouter = router({
       }),
   }),
 
+  /** The coach's own check-in form: reorder, add or remove questions. */
+  checkInForm: router({
+    get: protectedProcedure.query(({ ctx }) => db.getCheckInQuestions(ctx.coach.id)),
+
+    save: protectedProcedure
+      .input(z.object({ questions: z.array(questionSchema).max(MAX_QUESTIONS + 1) }))
+      .mutation(async ({ ctx, input }) => {
+        const questions: CheckInQuestion[] = input.questions.map(question => ({
+          ...question,
+          label: question.label.trim(),
+          hint: question.hint.trim(),
+          lowLabel: question.type === "scale" ? question.lowLabel?.trim() || undefined : undefined,
+          highLabel: question.type === "scale" ? question.highLabel?.trim() || undefined : undefined,
+          // Scales and numbers always carry a value; "required" only means something for text and yes/no.
+          required: question.type === "text" || question.type === "yesno" ? question.required : true,
+        }));
+        const errors = validateQuestions(questions);
+        if (errors.length > 0) throw new TRPCError({ code: "BAD_REQUEST", message: errors[0] });
+        await db.saveCheckInQuestions(ctx.coach.id, questions);
+        return { success: true } as const;
+      }),
+
+    reset: protectedProcedure.mutation(async ({ ctx }) => {
+      await db.resetCheckInQuestions(ctx.coach.id);
+      return { success: true } as const;
+    }),
+  }),
+
   /** "This week": which clients need the coach, why, and what to do. */
   attention: router({
     week: protectedProcedure.query(async ({ ctx }) => {
       const now = new Date();
-      const [roster, actions] = await Promise.all([
+      const [roster, actions, form] = await Promise.all([
         db.getAttentionRoster(ctx.coach.id),
         db.listAttentionActions(ctx.coach.id, weekStartIso(now)),
+        db.getCheckInQuestions(ctx.coach.id),
       ]);
-      return buildWeeklyQueue(roster, actions, now);
+      return buildWeeklyQueue(roster, actions, now, form.questions);
     }),
 
     /** Done / next week / not needed for one client this week. */
@@ -1007,11 +1049,13 @@ export const appRouter = router({
             message: "This check-in link is no longer active. Ask your coach for a new one.",
           });
         }
+        const [coachName, form] = await Promise.all([db.getCoachName(client.coachId), db.getCheckInQuestions(client.coachId)]);
         return {
           clientName: db.firstName(client.name),
-          coachName: await db.getCoachName(client.coachId),
+          coachName,
           goal: client.goal,
           daysPerWeek: client.daysPerWeek,
+          questions: form.questions,
         };
       }),
 
@@ -1045,7 +1089,10 @@ export const appRouter = router({
           );
           throw new TRPCError({ code: "FORBIDDEN", message: "This check-in link is not available to this account." });
         }
-        const answers = input.answers as CheckInAnswers;
+        // Checked against the coach's form as it is now (it may have changed since the page opened).
+        const read = readSubmission((await db.getCheckInQuestions(client.coachId)).questions, input.answers);
+        if (!read.ok) throw new TRPCError({ code: "BAD_REQUEST", message: read.error });
+        const answers: CheckInAnswers = read.answers;
         // A double tap, refresh or retried send of the same answers isn't a new check-in.
         if (await db.findRecentDuplicateCheckIn(client.id, answers, DUPLICATE_WINDOW_MS)) {
           return { saved: true } as const;

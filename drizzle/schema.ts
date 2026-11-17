@@ -12,6 +12,7 @@ import {
   varchar,
 } from "drizzle-orm/mysql-core";
 import type { CheckInAnswers, ProgramDay, ProgressPoint } from "../shared/coach";
+import type { CheckInQuestion } from "../shared/checkInForm";
 
 /** Accepts a JSON column value whether the driver already parsed it or returned text. */
 export function parseJsonColumn<T>(value: unknown): T {
@@ -125,6 +126,13 @@ export const checkIns = mysqlTable("checkIns", {
   flagReason: text("flagReason").notNull(),
   source: mysqlEnum("source", ["sample", "form"]).notNull().default("sample"),
   isRead: boolean("isRead").notNull().default(false),
+});
+
+/** A coach's own check-in form. No row means the five default questions. */
+export const checkInForms = mysqlTable("checkInForms", {
+  coachId: int("coachId").primaryKey(),
+  questions: json<CheckInQuestion[]>("questions").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
 export const programs = mysqlTable("programs", {

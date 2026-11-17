@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "wouter";
+import { MAX_TEXT_ANSWER, numberMax, type CheckInQuestion } from "@shared/checkInForm";
 
 function Scale({
   value,
@@ -48,23 +49,33 @@ function Scale({
   );
 }
 
-type Draft = { energy: number; sessionsCompleted: number; sleep: number; pain: string; helpRequest: string };
+type AnswerValue = number | string | boolean | null;
+type Draft = Record<string, AnswerValue>;
+
+/** A fresh answer for each question: scales start at 3, numbers at 0, text empty, yes/no unanswered. */
+function startingAnswers(questions: CheckInQuestion[]): Draft {
+  return Object.fromEntries(
+    questions.map(question => [question.id, question.type === "scale" ? 3 : question.type === "number" ? 0 : question.type === "text" ? "" : null])
+  );
+}
 
 /** Unsent answers stay on the client's phone, so a failed send or a refresh loses nothing. */
-function readDraft(key: string): Partial<Draft> {
+function readDraft(key: string, questions: CheckInQuestion[]): Draft {
+  const answers = startingAnswers(questions);
   try {
     const raw = window.localStorage.getItem(key);
-    const value = raw ? (JSON.parse(raw) as Partial<Draft>) : {};
-    return {
-      energy: Number.isInteger(value.energy) ? value.energy : undefined,
-      sessionsCompleted: Number.isInteger(value.sessionsCompleted) ? value.sessionsCompleted : undefined,
-      sleep: Number.isInteger(value.sleep) ? value.sleep : undefined,
-      pain: typeof value.pain === "string" ? value.pain : undefined,
-      helpRequest: typeof value.helpRequest === "string" ? value.helpRequest : undefined,
-    };
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
+    for (const question of questions) {
+      const value = saved[question.id];
+      if (question.type === "scale" && Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 5) answers[question.id] = value as number;
+      if (question.type === "number" && Number.isInteger(value) && (value as number) >= 0) answers[question.id] = Math.min(value as number, numberMax(question));
+      if (question.type === "text" && typeof value === "string") answers[question.id] = value.slice(0, MAX_TEXT_ANSWER);
+      if (question.type === "yesno" && typeof value === "boolean") answers[question.id] = value;
+    }
   } catch {
-    return {};
+    // Unreadable draft: start fresh.
   }
+  return answers;
 }
 
 function writeDraft(key: string, draft: Draft | null) {
@@ -76,21 +87,102 @@ function writeDraft(key: string, draft: Draft | null) {
   }
 }
 
-export default function ClientCheckIn({ token }: { token: string }) {
-  const formQuery = trpc.checkIns.form.useQuery({ token });
+const NUMBER_WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
+
+function QuestionField({ question, value, onChange }: { question: CheckInQuestion; value: AnswerValue; onChange: (next: AnswerValue) => void }) {
+  const id = `q-${question.id}`;
+  const optional = (question.type === "text" || question.type === "yesno") && !question.required;
+  return (
+    <div className="card-surface p-4">
+      <label className="text-sm font-semibold" htmlFor={question.type === "scale" || question.type === "yesno" ? undefined : id} id={`${id}-label`}>
+        {question.label}
+        {optional && <span className="ml-1.5 text-xs font-normal text-soft">(optional)</span>}
+      </label>
+      {question.hint && question.type !== "text" && <p className="mt-1 text-xs text-soft">{question.hint}</p>}
+      <div className="mt-3">
+        {question.type === "scale" && (
+          <Scale
+            idPrefix={id}
+            value={Number(value)}
+            onChange={onChange}
+            lowLabel={question.lowLabel || "Low"}
+            highLabel={question.highLabel || "High"}
+          />
+        )}
+        {question.type === "number" && (
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label="One less"
+              onClick={() => onChange(Math.max(0, Number(value) - 1))}
+              className="h-11 w-11 rounded-xl border border-border text-lg font-semibold text-soft transition-colors hover:text-foreground"
+            >
+              −
+            </button>
+            <input
+              id={id}
+              type="number"
+              min={0}
+              max={numberMax(question)}
+              className="field tnum text-center text-lg font-semibold"
+              value={Number(value)}
+              onChange={event => onChange(Math.max(0, Math.min(numberMax(question), Number(event.target.value) || 0)))}
+            />
+            <button
+              type="button"
+              aria-label="One more"
+              onClick={() => onChange(Math.min(numberMax(question), Number(value) + 1))}
+              className="h-11 w-11 rounded-xl border border-border text-lg font-semibold text-soft transition-colors hover:text-foreground"
+            >
+              +
+            </button>
+          </div>
+        )}
+        {question.type === "text" && (
+          <textarea
+            id={id}
+            rows={3}
+            maxLength={MAX_TEXT_ANSWER}
+            required={question.required}
+            className="field resize-y"
+            placeholder={question.hint || undefined}
+            value={String(value ?? "")}
+            onChange={event => onChange(event.target.value)}
+          />
+        )}
+        {question.type === "yesno" && (
+          <div className="grid grid-cols-2 gap-2" role="group" aria-labelledby={`${id}-label`}>
+            {[true, false].map(option => (
+              <button
+                key={String(option)}
+                type="button"
+                onClick={() => onChange(value === option ? null : option)}
+                aria-pressed={value === option}
+                className={cn(
+                  "rounded-xl border py-3 text-sm font-semibold transition-colors",
+                  value === option ? "border-lime bg-lime text-lime-foreground" : "border-border bg-white/4 text-soft hover:text-foreground"
+                )}
+              >
+                {option ? "Yes" : "No"}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CheckInForm({ token, clientName, coachName, daysPerWeek, questions }: { token: string; clientName: string; coachName: string; daysPerWeek: number; questions: CheckInQuestion[] }) {
   const draftKey = `coachos-checkin-draft:${token}`;
-  const [initial] = useState(() => readDraft(draftKey));
-  const [energy, setEnergy] = useState(initial.energy ?? 3);
-  const [sessionsCompleted, setSessionsCompleted] = useState(initial.sessionsCompleted ?? 0);
-  const [sleep, setSleep] = useState(initial.sleep ?? 3);
-  const [pain, setPain] = useState(initial.pain ?? "");
-  const [helpRequest, setHelpRequest] = useState(initial.helpRequest ?? "");
+  const [answers, setAnswers] = useState<Draft>(() => readDraft(draftKey, questions));
   const [website, setWebsite] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [missing, setMissing] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!submitted) writeDraft(draftKey, { energy, sessionsCompleted, sleep, pain, helpRequest });
-  }, [draftKey, submitted, energy, sessionsCompleted, sleep, pain, helpRequest]);
+    if (!submitted) writeDraft(draftKey, answers);
+  }, [draftKey, submitted, answers]);
 
   const submit = trpc.checkIns.submit.useMutation({
     onSuccess: () => {
@@ -99,37 +191,15 @@ export default function ClientCheckIn({ token }: { token: string }) {
     },
   });
 
-  if (formQuery.isLoading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-lime" />
-      </div>
-    );
-  }
-
-  if (formQuery.error || !formQuery.data) {
-    return (
-      <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
-        <div className="card-surface p-6 text-center">
-          <BrandMark compact />
-          <h1 className="mt-5 text-lg font-semibold">This link isn't active</h1>
-          <p className="mt-2 text-sm text-soft">
-            {formQuery.error?.message ??
-              "Ask your coach for a fresh check-in link and try again."}
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  const { clientName, coachName, daysPerWeek } = formQuery.data;
+  const first = clientName.split(" ")[0];
+  const count = questions.length;
 
   if (submitted) {
     return (
       <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
         <div className="card-surface animate-rise p-6 text-center">
           <CheckCircle2 className="mx-auto h-8 w-8 text-lime" />
-          <h1 className="mt-4 text-lg font-semibold">Thanks, {clientName.split(" ")[0]}</h1>
+          <h1 className="mt-4 text-lg font-semibold">Thanks, {first}</h1>
           <p className="mt-2 text-sm text-soft">
             Your check-in is with {coachName}. They will see it summarised with anything that
             needs attention flagged, so nothing gets missed.
@@ -138,11 +208,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
             type="button"
             onClick={() => {
               setSubmitted(false);
-              setPain("");
-              setHelpRequest("");
-              setEnergy(3);
-              setSleep(3);
-              setSessionsCompleted(0);
+              setAnswers(startingAnswers(questions));
             }}
             className="mt-5 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-soft transition-colors hover:text-foreground"
           >
@@ -162,7 +228,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
       <header className="mt-6">
         <p className="label-caps">{coachName} · weekly check-in</p>
         <h1 className="mt-2 text-2xl font-semibold">
-          Five quick questions, {clientName.split(" ")[0]}.
+          {count === 1 ? "One quick question" : `${NUMBER_WORDS[count] ?? count} quick questions`}, {first}.
         </h1>
         <p className="mt-2 text-sm text-soft">
           It takes about a minute. Your answers go straight to your coach. Your plan has {daysPerWeek}{" "}
@@ -177,115 +243,30 @@ export default function ClientCheckIn({ token }: { token: string }) {
         className="mt-6 space-y-5"
         onSubmit={event => {
           event.preventDefault();
+          const unanswered = questions.find(question => question.type === "yesno" && question.required && answers[question.id] === null);
+          setMissing(unanswered ? `Please answer “${unanswered.label}”.` : null);
+          if (unanswered) return;
           submit.mutate({
             token,
             consent: true,
             website,
-            answers: {
-              energy,
-              sessionsCompleted,
-              sleep,
-              pain: pain.trim(),
-              helpRequest: helpRequest.trim(),
-            },
+            answers: Object.fromEntries(Object.entries(answers).map(([id, value]) => [id, typeof value === "string" ? value.trim() : value])),
           });
         }}
       >
-        <div className="card-surface p-4">
-          <label className="text-sm font-semibold">How was your energy this week?</label>
-          <div className="mt-3">
-            <Scale
-              idPrefix="energy"
-              value={energy}
-              onChange={setEnergy}
-              lowLabel="Drained"
-              highLabel="Great"
-            />
-          </div>
-        </div>
-
-        <div className="card-surface p-4">
-          <label className="text-sm font-semibold" htmlFor="sessions">
-            How many sessions did you complete?
-          </label>
-          <div className="mt-3 flex items-center gap-3">
-            <button
-              type="button"
-              aria-label="One fewer session"
-              onClick={() => setSessionsCompleted(value => Math.max(0, value - 1))}
-              className="h-11 w-11 rounded-xl border border-border text-lg font-semibold text-soft transition-colors hover:text-foreground"
-            >
-              −
-            </button>
-            <input
-              id="sessions"
-              type="number"
-              min={0}
-              max={30}
-              className="field tnum text-center text-lg font-semibold"
-              value={sessionsCompleted}
-              onChange={event =>
-                setSessionsCompleted(
-                  Math.max(0, Math.min(30, Number(event.target.value) || 0))
-                )
-              }
-            />
-            <button
-              type="button"
-              aria-label="One more session"
-              onClick={() => setSessionsCompleted(value => Math.min(30, value + 1))}
-              className="h-11 w-11 rounded-xl border border-border text-lg font-semibold text-soft transition-colors hover:text-foreground"
-            >
-              +
-            </button>
-          </div>
-        </div>
-
-        <div className="card-surface p-4">
-          <label className="text-sm font-semibold">How well did you sleep?</label>
-          <div className="mt-3">
-            <Scale
-              idPrefix="sleep"
-              value={sleep}
-              onChange={setSleep}
-              lowLabel="Poorly"
-              highLabel="Excellent"
-            />
-          </div>
-        </div>
-
-        <div className="card-surface p-4">
-          <label className="text-sm font-semibold" htmlFor="pain">
-            Any pain, niggles or injuries?
-          </label>
-          <textarea
-            id="pain"
-            rows={3}
-            className="field mt-3 resize-y"
-            placeholder="“None” is a fine answer."
-            value={pain}
-            onChange={event => setPain(event.target.value)}
+        {questions.map(question => (
+          <QuestionField
+            key={question.id}
+            question={question}
+            value={answers[question.id] ?? null}
+            onChange={next => setAnswers(current => ({ ...current, [question.id]: next }))}
           />
-        </div>
+        ))}
 
-        <div className="card-surface p-4">
-          <label className="text-sm font-semibold" htmlFor="help">
-            What's one thing you want help with next week?
-          </label>
-          <textarea
-            id="help"
-            rows={3}
-            className="field mt-3 resize-y"
-            placeholder="One line is plenty."
-            value={helpRequest}
-            onChange={event => setHelpRequest(event.target.value)}
-          />
-        </div>
-
-        {submit.error && (
-          <p className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
-            {submit.error.message}
-            <span className="mt-1 block text-xs text-soft">Your answers are saved on this phone. Tap send again in a minute.</span>
+        {(missing || submit.error) && (
+          <p className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">
+            {missing ?? submit.error?.message}
+            {!missing && <span className="mt-1 block text-xs text-soft">Your answers are saved on this phone. Tap send again in a minute.</span>}
           </p>
         )}
 
@@ -317,4 +298,33 @@ export default function ClientCheckIn({ token }: { token: string }) {
       </form>
     </div>
   );
+}
+
+export default function ClientCheckIn({ token }: { token: string }) {
+  const formQuery = trpc.checkIns.form.useQuery({ token });
+
+  if (formQuery.isLoading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center">
+        <Loader2 className="h-6 w-6 animate-spin text-lime" />
+      </div>
+    );
+  }
+
+  if (formQuery.error || !formQuery.data) {
+    return (
+      <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
+        <div className="card-surface p-6 text-center">
+          <BrandMark compact />
+          <h1 className="mt-5 text-lg font-semibold">This link isn't active</h1>
+          <p className="mt-2 text-sm text-soft">
+            {formQuery.error?.message ??
+              "Ask your coach for a fresh check-in link and try again."}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <CheckInForm token={token} {...formQuery.data} />;
 }

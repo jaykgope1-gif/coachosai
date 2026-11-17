@@ -7,6 +7,7 @@ import AdminCoaches from "@/pages/AdminCoaches";
 import AdminFeedback from "@/pages/AdminFeedback";
 import AdminInvites from "@/pages/AdminInvites";
 import CheckIns from "@/pages/CheckIns";
+import CheckInFormEditor from "@/pages/CheckInFormEditor";
 import ClientCheckIn from "@/pages/ClientCheckIn";
 import ClientLog from "@/pages/ClientLog";
 import ClientProfile from "@/pages/ClientProfile";
@@ -118,6 +119,11 @@ function Router() {
             <ProgramBuilder clientId={Number(params.clientId)} />
           </Protected>
         )}
+      </Route>
+      <Route path="/check-ins/form">
+        <Protected>
+          <CheckInFormEditor />
+        </Protected>
       </Route>
       <Route path="/check-ins">
         <Protected>

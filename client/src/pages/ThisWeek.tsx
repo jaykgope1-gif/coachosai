@@ -153,6 +153,12 @@ function QueueCard({ item, onChanged }: { item: AttentionItem; onChanged: () => 
                 </li>
               )}
             </ul>
+            {item.notEnoughData.length > 0 && (
+              <p className="mt-2 text-xs text-soft">
+                <span className="font-semibold">Not enough data:</span> {item.notEnoughData.join(", ").toLowerCase()} (their latest
+                check-in didn't answer {item.notEnoughData.length === 1 ? "this" : "these"}).
+              </p>
+            )}
             {item.plannedVsDone && (
               <div className="mt-3 rounded-lg border border-border bg-white/3 px-3 py-2">
                 <div className="label-caps mb-1">Program vs logged</div>
@@ -455,6 +461,17 @@ export default function ThisWeek() {
           </div>
         )}
       </header>
+
+      {queue.formMissing.length > 0 && (
+        <p className="rounded-xl border border-border bg-white/3 px-4 py-3 text-xs leading-relaxed text-soft">
+          <span className="font-semibold text-foreground">Not enough data for some checks:</span> your check-in form doesn't ask about{" "}
+          {queue.formMissing.map(item => item.check.toLowerCase()).join(", ")}, so {queue.formMissing.map(item => item.feeds).join(", ")}{" "}
+          can't run.{" "}
+          <Link href="/check-ins/form" className="font-semibold text-lime">
+            Edit your check-in questions
+          </Link>
+        </p>
+      )}
 
       {(["urgent", "this_week"] as const).map(tier => {
         const items = byTier(tier);

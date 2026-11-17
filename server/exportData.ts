@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from "fflate";
 import { toCsv } from "@shared/clientData";
+import { formatCustomAnswer } from "@shared/checkInForm";
 import type { ExportData } from "./db";
 import { todayIso } from "./logs";
 
@@ -35,7 +36,7 @@ export function buildExportFiles(data: ExportData, now = new Date()): Record<str
       ]),
     ]),
     "check-ins.csv": toCsv([
-      ["client id", "client", "submitted at (UTC)", "energy (1-5)", "sessions completed", "sleep (1-5)", "pain or niggles", "wants help with", "AI summary", "flag", "flag reason", "read"],
+      ["client id", "client", "submitted at (UTC)", "energy (1-5)", "sessions completed", "sleep (1-5)", "pain or niggles", "wants help with", "your other questions", "AI summary", "flag", "flag reason", "read"],
       ...data.checkIns.map(row => [
         ...who(row.clientId),
         iso(row.submittedAt),
@@ -44,6 +45,7 @@ export function buildExportFiles(data: ExportData, now = new Date()): Record<str
         row.answers.sleep,
         row.answers.pain,
         row.answers.helpRequest,
+        (row.answers.custom ?? []).map(answer => `${answer.label}: ${formatCustomAnswer(answer)}`).join("; "),
         row.summary,
         row.flag,
         row.flagReason,

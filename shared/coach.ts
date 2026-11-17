@@ -11,18 +11,31 @@ export type CheckInFlag = "ok" | "attention";
 
 export type ProgramStatus = "draft" | "assigned";
 
-/** The five questions on the client-facing check-in form. */
+/** An answer to one of the coach's own check-in questions, with the wording at the time. */
+export type CustomAnswer = {
+  id: string;
+  label: string;
+  type: "scale" | "number" | "text" | "yesno";
+  value: number | string | boolean | null;
+};
+
+/**
+ * A client's check-in answers. The five standard questions keep their keys;
+ * a key is missing when the coach's form didn't ask it (checks that need it
+ * show "Not enough data"). The coach's own questions are in `custom`.
+ */
 export type CheckInAnswers = {
   /** 1 (drained) – 5 (great) */
-  energy: number;
+  energy?: number;
   /** Sessions actually completed this week. */
-  sessionsCompleted: number;
+  sessionsCompleted?: number;
   /** 1 (poor) – 5 (excellent) */
-  sleep: number;
-  /** Free text; "None" when nothing is bothering them. */
-  pain: string;
+  sleep?: number;
+  /** Free text; "" or "None" when nothing is bothering them. */
+  pain?: string;
   /** Free text; what they want help with next week. */
-  helpRequest: string;
+  helpRequest?: string;
+  custom?: CustomAnswer[];
 };
 
 export type CheckInSummary = {

@@ -32,9 +32,10 @@ export function asksForHelp(text: string | null | undefined): boolean {
 export function ruleFlagReasons(answers: CheckInAnswers, sessionsPlanned: number): string[] {
   const reasons: string[] = [];
   if (reportsPain(answers.pain)) reasons.push("Pain or niggle reported");
-  if (answers.energy <= 2) reasons.push(`Low energy (${answers.energy}/5)`);
-  if (answers.sleep <= 2) reasons.push(`Poor sleep (${answers.sleep}/5)`);
-  if (sessionsPlanned > 0 && answers.sessionsCompleted / sessionsPlanned < 0.7) {
+  // Each rule needs its question on the coach's form; a missing answer can't fire it.
+  if (answers.energy !== undefined && answers.energy <= 2) reasons.push(`Low energy (${answers.energy}/5)`);
+  if (answers.sleep !== undefined && answers.sleep <= 2) reasons.push(`Poor sleep (${answers.sleep}/5)`);
+  if (answers.sessionsCompleted !== undefined && sessionsPlanned > 0 && answers.sessionsCompleted / sessionsPlanned < 0.7) {
     reasons.push(`${answers.sessionsCompleted} of ${sessionsPlanned} sessions done`);
   }
   return reasons;
@@ -65,6 +66,8 @@ export function sameAnswers(a: CheckInAnswers, b: CheckInAnswers): boolean {
     a.sleep === b.sleep &&
     a.sessionsCompleted === b.sessionsCompleted &&
     text(a.pain) === text(b.pain) &&
-    text(a.helpRequest) === text(b.helpRequest)
+    text(a.helpRequest) === text(b.helpRequest) &&
+    JSON.stringify((a.custom ?? []).map(answer => [answer.id, typeof answer.value === "string" ? text(answer.value) : answer.value])) ===
+      JSON.stringify((b.custom ?? []).map(answer => [answer.id, typeof answer.value === "string" ? text(answer.value) : answer.value]))
   );
 }

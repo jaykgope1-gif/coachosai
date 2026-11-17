@@ -2,21 +2,25 @@ import { flagLabel, relativeDays, shortDate } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { SUMMARY_PENDING_REASON, type CheckInRecord } from "@shared/coach";
-import { Copy, ExternalLink, Inbox, RefreshCw, Sparkles } from "lucide-react";
+import { formatCustomAnswer } from "@shared/checkInForm";
+import { Copy, ExternalLink, Inbox, ListChecks, RefreshCw, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 
 type Filter = "all" | "attention" | "unread";
 
 function AnswerGrid({ checkIn }: { checkIn: CheckInRecord }) {
+  const { answers } = checkIn;
+  // Only the questions this check-in asked: the coach's form can change over time.
   const rows = [
-    { label: "Energy", value: `${checkIn.answers.energy}/5` },
-    { label: "Sessions", value: String(checkIn.answers.sessionsCompleted) },
-    { label: "Sleep", value: `${checkIn.answers.sleep}/5` },
-    { label: "Pain / niggles", value: checkIn.answers.pain || "None reported" },
-    { label: "Wants help with", value: checkIn.answers.helpRequest || "Nothing specific" },
-  ];
+    answers.energy !== undefined && { label: "Energy", value: `${answers.energy}/5` },
+    answers.sessionsCompleted !== undefined && { label: "Sessions", value: String(answers.sessionsCompleted) },
+    answers.sleep !== undefined && { label: "Sleep", value: `${answers.sleep}/5` },
+    answers.pain !== undefined && { label: "Pain / niggles", value: answers.pain || "None reported" },
+    answers.helpRequest !== undefined && { label: "Wants help with", value: answers.helpRequest || "Nothing specific" },
+    ...(answers.custom ?? []).map(answer => ({ label: answer.label, value: formatCustomAnswer(answer) })),
+  ].filter((row): row is { label: string; value: string } => Boolean(row));
   return (
     <dl className="mt-3 grid gap-2 rounded-xl bg-white/3 p-3 sm:grid-cols-2">
       {rows.map(row => (
@@ -213,8 +217,11 @@ export default function CheckIns() {
           <h2 className="text-sm font-semibold">Share the client check-in form</h2>
         </div>
         <p className="mt-1.5 text-xs text-soft">
-          Five short questions. No login for the client — they open the link, answer and submit,
-          and it lands in this inbox with an AI summary.
+          A few short questions. No login for the client — they open the link, answer and submit,
+          and it lands in this inbox with an AI summary.{" "}
+          <Link href="/check-ins/form" className="inline-flex items-center gap-1 font-semibold text-lime">
+            <ListChecks className="h-3.5 w-3.5" /> Edit your questions
+          </Link>
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
           <select

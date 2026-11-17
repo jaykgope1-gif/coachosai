@@ -88,6 +88,8 @@ export type AttentionItem = {
   checkInOverdue: boolean;
   /** Assigned program against logged sessions; null without an assigned program. */
   plannedVsDone: PlannedVsDone | null;
+  /** Checks their latest check-in couldn't feed (question removed or unanswered): "Not enough data". */
+  notEnoughData: string[];
   tier: AttentionTier;
   /** Higher = more pressing; the queue is sorted by this. */
   score: number;
@@ -110,6 +112,8 @@ export type WeeklyQueue = {
   totalClients: number;
   /** Clients with nothing to look at this week. */
   clearCount: number;
+  /** Standard questions missing from the coach's check-in form, and what they feed. */
+  formMissing: { check: string; feeds: string }[];
   open: AttentionItem[];
   handled: AttentionItem[];
 };

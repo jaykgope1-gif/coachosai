@@ -7,6 +7,7 @@ import {
   aiCoachUsage,
   aiUsage,
   attentionActions,
+  checkInForms,
   bodyweightLogs,
   checkIns,
   clients,
@@ -31,6 +32,7 @@ import {
   toDateOnly,
 } from "../drizzle/schema";
 import type { AttentionHistoryEntry, AttentionOutcome } from "@shared/attention";
+import { DEFAULT_QUESTIONS, type CheckInQuestion } from "@shared/checkInForm";
 import { FIRST_CHECK_IN_NUDGE_DAYS, OVERDUE_DAYS, type AttentionActionInput, type AttentionClientInput } from "./attention";
 import { plannedVsDone } from "./plannedVsDone";
 import type {
@@ -1527,6 +1529,26 @@ export async function markClientCheckInsRead(coachId: number, clientId: number, 
     .where(and(eq(checkIns.clientId, clientId), eq(checkIns.isRead, false), lte(checkIns.id, upToId)));
 }
 
+/* ---------------------------------------------------------- check-in form */
+
+/** The coach's check-in questions, or the default five when they haven't changed them. */
+export async function getCheckInQuestions(coachId: number): Promise<{ questions: CheckInQuestion[]; isDefault: boolean }> {
+  const db = await requireDb();
+  const rows = await db.select().from(checkInForms).where(eq(checkInForms.coachId, coachId)).limit(1);
+  return rows[0] ? { questions: rows[0].questions, isDefault: false } : { questions: DEFAULT_QUESTIONS, isDefault: true };
+}
+
+export async function saveCheckInQuestions(coachId: number, questions: CheckInQuestion[]): Promise<void> {
+  const db = await requireDb();
+  await db.insert(checkInForms).values({ coachId, questions }).onDuplicateKeyUpdate({ set: { questions } });
+}
+
+/** Back to the default five questions. */
+export async function resetCheckInQuestions(coachId: number): Promise<void> {
+  const db = await requireDb();
+  await db.delete(checkInForms).where(eq(checkInForms.coachId, coachId));
+}
+
 /* --------------------------------------------------------- program templates */
 
 /** Most templates one coach can keep. */
@@ -1679,6 +1701,7 @@ export async function deleteCoachCompletely(coachId: number): Promise<{ clients:
     await tx.delete(aiCoachUsage).where(eq(aiCoachUsage.coachId, coachId));
     await tx.delete(attentionActions).where(eq(attentionActions.coachId, coachId));
     await tx.delete(programTemplates).where(eq(programTemplates.coachId, coachId));
+    await tx.delete(checkInForms).where(eq(checkInForms.coachId, coachId));
     await tx.delete(coaches).where(eq(coaches.id, coachId));
   });
   return { clients: ids.length };

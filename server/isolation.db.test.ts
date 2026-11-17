@@ -221,6 +221,20 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.deleteLogAsCoach(ids.coachA, "lift", liftId)).toBe(true);
   });
 
+  it("keeps each coach's check-in form to themselves", async () => {
+    const { DEFAULT_QUESTIONS } = await import("@shared/checkInForm");
+    expect(await db.getCheckInQuestions(ids.coachA)).toEqual({ questions: DEFAULT_QUESTIONS, isDefault: true });
+    const mine = [DEFAULT_QUESTIONS[0], { id: "q-steps", type: "yesno" as const, label: "Steps?", hint: "", required: true, role: null }];
+    await db.saveCheckInQuestions(ids.coachA, mine);
+    await db.saveCheckInQuestions(ids.coachA, mine);
+    expect(await db.getCheckInQuestions(ids.coachA)).toEqual({ questions: mine, isDefault: false });
+    expect((await db.getCheckInQuestions(ids.coachB)).isDefault).toBe(true);
+    await db.resetCheckInQuestions(ids.coachB);
+    expect((await db.getCheckInQuestions(ids.coachA)).isDefault).toBe(false);
+    await db.resetCheckInQuestions(ids.coachA);
+    expect((await db.getCheckInQuestions(ids.coachA)).isDefault).toBe(true);
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

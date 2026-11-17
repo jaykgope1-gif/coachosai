@@ -12,6 +12,7 @@ import type { CheckInAnswers, CheckInFlag, ProgramDay } from "@shared/coach";
 import { plannedVsDone, type LoggedLift, type LoggedSession } from "./plannedVsDone";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { asksForHelp, reportsPain } from "./checkInRules";
+import { ROLES, ROLE_INFO, missingRoles, type CheckInQuestion } from "@shared/checkInForm";
 import { weekStartIso } from "./logs";
 
 /**
@@ -219,17 +220,24 @@ function latestCheckInSignals(
       code: "pain",
       severity: "high",
       title: "Reported pain or a niggle",
-      evidence: `“${quote(answers.pain)}” (${when})`,
+      evidence: `“${quote(answers.pain ?? "")}” (${when})`,
       checkInId,
     });
   }
 
-  if (answers.energy <= 2 || answers.sleep <= 2) {
+  // Each check runs only when the coach's form asked its question.
+  const lowEnergy = answers.energy !== undefined && answers.energy <= 2;
+  const lowSleep = answers.sleep !== undefined && answers.sleep <= 2;
+  if (lowEnergy || lowSleep) {
+    const scores = [
+      answers.energy !== undefined ? `Energy ${answers.energy}/5` : null,
+      answers.sleep !== undefined ? `sleep ${answers.sleep}/5` : null,
+    ].filter(Boolean);
     signals.push({
       code: "low_recovery",
       severity: "medium",
-      title: answers.energy <= 2 && answers.sleep <= 2 ? "Low energy and poor sleep" : answers.energy <= 2 ? "Low energy" : "Poor sleep",
-      evidence: `Energy ${answers.energy}/5, sleep ${answers.sleep}/5 (${when})`,
+      title: lowEnergy && lowSleep ? "Low energy and poor sleep" : lowEnergy ? "Low energy" : "Poor sleep",
+      evidence: `${scores.join(", ").replace(/^sleep/, "Sleep")} (${when})`,
       checkInId,
     });
   }
@@ -258,7 +266,7 @@ function latestCheckInSignals(
     });
   }
 
-  if (trend && !signals.some(signal => signal.code === "low_recovery")) {
+  if (trend?.energy && !signals.some(signal => signal.code === "low_recovery")) {
     const [first, second, third] = trend.energy;
     if (first - third >= 2 && first >= second && second >= third) {
       signals.push({
@@ -283,7 +291,7 @@ function latestCheckInSignals(
       code: "help_request",
       severity: "low",
       title: "Asked for help",
-      evidence: `“${quote(answers.helpRequest)}”`,
+      evidence: `“${quote(answers.helpRequest ?? "")}”`,
       checkInId,
     });
   }
@@ -303,15 +311,27 @@ function latestCheckInSignals(
 function recentTrend(
   client: AttentionClientInput,
   now: Date
-): { fallingSessions: number[] | null; energy: number[] } | null {
+): { fallingSessions: number[] | null; energy: number[] | null } | null {
   const window = client.checkIns.filter(checkIn => daysBetween(checkIn.submittedAt, now) <= TREND_WINDOW_DAYS).slice(0, 3);
   if (window.length < 3) return null;
   const oldestFirst = [...window].reverse();
+  // Each trend needs that answer in all three check-ins (a removed question leaves gaps).
   const sessions = oldestFirst.map(checkIn => Number(checkIn.answers.sessionsCompleted));
   const energy = oldestFirst.map(checkIn => Number(checkIn.answers.energy));
-  if (![...sessions, ...energy].every(Number.isFinite)) return null;
-  const falling = sessions[0] > sessions[1] && sessions[1] > sessions[2] && sessions[0] - sessions[2] >= 2;
-  return { fallingSessions: falling ? sessions : null, energy };
+  const falling =
+    sessions.every(Number.isFinite) && sessions[0] > sessions[1] && sessions[1] > sessions[2] && sessions[0] - sessions[2] >= 2;
+  return { fallingSessions: falling ? sessions : null, energy: energy.every(Number.isFinite) ? energy : null };
+}
+
+/**
+ * Checks that couldn't run on the client's latest check-in (within the last
+ * RECENT_CHECK_IN_DAYS) because it didn't answer that standard question:
+ * removed from the coach's form, or left blank. Shown as "Not enough data".
+ */
+export function notEnoughData(client: AttentionClientInput, now = new Date()): string[] {
+  const latest = client.checkIns[0];
+  if (!latest || daysBetween(latest.submittedAt, now) > RECENT_CHECK_IN_DAYS) return [];
+  return ROLES.filter(role => latest.answers[role] === undefined).map(role => ROLE_INFO[role].check);
 }
 
 function programAndLogSignals(client: AttentionClientInput, added: number, now: Date): AttentionSignal[] {
@@ -434,6 +454,7 @@ export function buildAttentionItem(client: AttentionClientInput, now = new Date(
     phone: client.phone,
     checkInOverdue: signals.some(signal => ["no_first_checkin", "gone_quiet", "missed_streak"].includes(signal.code)),
     plannedVsDone: plannedVsDone(client.assignedProgram, client.recentLifts, now, client.recentSessions),
+    notEnoughData: notEnoughData(client, now),
     tier: tierFor(signals),
     score: signals.reduce((total, signal) => total + SEVERITY_SCORE[signal.severity], 0),
     signals,
@@ -454,7 +475,9 @@ export function buildAttentionItem(client: AttentionClientInput, now = new Date(
 export function buildWeeklyQueue(
   roster: AttentionClientInput[],
   actionsThisWeek: AttentionActionInput[],
-  now = new Date()
+  now = new Date(),
+  /** The coach's current check-in form, to say which checks it can't feed. */
+  questions?: CheckInQuestion[]
 ): WeeklyQueue {
   const latestAction = new Map<number, AttentionActionInput>();
   for (const action of actionsThisWeek) {
@@ -494,6 +517,7 @@ export function buildWeeklyQueue(
     generatedAt: now.toISOString(),
     totalClients: roster.length,
     clearCount,
+    formMissing: questions ? missingRoles(questions).map(role => ({ check: ROLE_INFO[role].check, feeds: ROLE_INFO[role].feeds })) : [],
     open,
     handled,
   };

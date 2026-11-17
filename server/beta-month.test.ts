@@ -6,6 +6,7 @@ process.env.APP_SESSION_SECRET = "test-session-secret-that-is-at-least-64-charac
 
 vi.mock("./db", async importOriginal => ({
   ...(await importOriginal<typeof import("./db")>()),
+  getCheckInQuestions: vi.fn(async () => ({ questions: (await import("@shared/checkInForm")).DEFAULT_QUESTIONS, isDefault: true })),
   getCoachById: vi.fn(),
   getCoachByEmail: vi.fn(),
   isSessionRevoked: vi.fn(),
@@ -94,7 +95,7 @@ describe("plain-English input errors", () => {
   it("reach the caller in place of the raw list", async () => {
     const caller = appRouter.createCaller({ req: { ip: "203.0.113.20", headers: {}, socket: {} } as never, res: resStub(), coach: null });
     await expect(
-      caller.checkIns.submit({ token: "token-abcdefgh", consent: true, answers: { energy: 0, sessionsCompleted: 1, sleep: 3, pain: "", helpRequest: "" } })
+      caller.checkIns.submit({ token: "token-abcdefgh", consent: true, answers: { energy: 3, sessionsCompleted: 1, sleep: 3, pain: "x".repeat(501), helpRequest: "" } })
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });
