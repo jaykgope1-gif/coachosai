@@ -235,6 +235,17 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect((await db.getCheckInQuestions(ids.coachA)).isDefault).toBe(true);
   });
 
+  it("reset links work once, within their time, and asking again replaces the older link", async () => {
+    await db.createPasswordReset(ids.coachA, "a".repeat(64), new Date(Date.now() + 60_000));
+    await db.createPasswordReset(ids.coachA, "b".repeat(64), new Date(Date.now() + 60_000));
+    expect(await db.consumePasswordReset("a".repeat(64))).toBeNull();
+    expect(await db.consumePasswordReset("b".repeat(64))).toBe(ids.coachA);
+    expect(await db.consumePasswordReset("b".repeat(64))).toBeNull();
+    await db.createPasswordReset(ids.coachB, "c".repeat(64), new Date(Date.now() - 1000));
+    expect(await db.consumePasswordReset("c".repeat(64))).toBeNull();
+    expect(await db.consumePasswordReset("d".repeat(64))).toBeNull();
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

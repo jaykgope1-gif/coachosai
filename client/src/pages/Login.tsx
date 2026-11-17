@@ -17,6 +17,8 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [inviteCode, setInviteCode] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  // "Forgot password?" by email only when the server can send email; otherwise the founder resets it.
+  const emailReset = trpc.auth.emailResetAvailable.useQuery(undefined, { retry: false });
 
   useEffect(() => {
     if (!loading && coach) navigate("/this-week", { replace: true });
@@ -210,7 +212,15 @@ export default function Login() {
               Private beta access is invite-only. Email <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-lime">{SUPPORT_EMAIL}</a> for a single-use code.
             </p>
             <p className="mt-2 text-center text-xs text-soft">
-              Forgot your password? <Link href="/support" className="font-semibold text-lime">Get help</Link>
+              {emailReset.data?.available ? (
+                <Link href="/forgot-password" className="font-semibold text-lime">
+                  Forgot password?
+                </Link>
+              ) : (
+                <>
+                  Forgot your password? <Link href="/support" className="font-semibold text-lime">Get help</Link>
+                </>
+              )}
             </p>
             <LegalLinks className="mt-4" />
           </div>

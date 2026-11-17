@@ -52,6 +52,7 @@ Set these in App Platform → your app → **Settings → App-Level Environment 
 | Name | Notes |
 | --- | --- |
 | `COACHOS_MODEL` | Gemini model; default `gemini-3-flash-preview`. |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL` | "Forgot password?" by email. Create a key at resend.com (**encrypted**) and verify your sending domain there; `EMAIL_FROM` is e.g. `CoachOS <hello@yourdomain.com>`; `APP_URL` is the app's public address, e.g. `https://app.yourdomain.com` (reset links are built from it, never from the request). All three are needed in production; without them the link is hidden and you reset passwords from Admin → Coaches. |
 | `AI_PRICE_INPUT_PER_MILLION`, `AI_PRICE_OUTPUT_PER_MILLION` | For the AI usage cost estimate. |
 | `PHOTOS_ENABLED` | Keep `false` until privacy, terms, deletion and photo storage are ready. |
 | `PHOTO_STORAGE`, `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Only when photos are switched on (private Cloudflare R2 / Backblaze B2 bucket). |

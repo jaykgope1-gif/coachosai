@@ -13,7 +13,10 @@ export type LimitKind =
   | "publicPhotoUpload"
   | "login"
   | "loginAccount"
-  | "export";
+  | "export"
+  | "passwordResetRequest"
+  | "passwordResetEmail"
+  | "passwordResetSubmit";
 
 type Bucket = { count: number; resetAt: number };
 
@@ -27,6 +30,9 @@ const WINDOW_MS: Record<LimitKind, number> = {
   login: 15 * 60 * 1000,
   loginAccount: 60 * 60 * 1000,
   export: 60 * 60 * 1000,
+  passwordResetRequest: 15 * 60 * 1000,
+  passwordResetEmail: 60 * 60 * 1000,
+  passwordResetSubmit: 15 * 60 * 1000,
 };
 
 const MAX: Record<LimitKind, number> = {
@@ -39,6 +45,9 @@ const MAX: Record<LimitKind, number> = {
   login: 10,
   loginAccount: 20,
   export: 10,
+  passwordResetRequest: 5,
+  passwordResetEmail: 3,
+  passwordResetSubmit: 10,
 };
 
 const buckets = new Map<string, Bucket>();
@@ -110,4 +119,7 @@ export const limitDescription = {
   login: `${MAX.login} login attempts per IP per 15 minutes`,
   loginAccount: `${MAX.loginAccount} login attempts per account per hour, from any address`,
   export: `${MAX.export} data exports per coach per hour`,
+  passwordResetRequest: `${MAX.passwordResetRequest} "forgot password" requests per IP per 15 minutes`,
+  passwordResetEmail: `${MAX.passwordResetEmail} reset emails per address per hour (extra requests are silently dropped)`,
+  passwordResetSubmit: `${MAX.passwordResetSubmit} new-password attempts per IP per 15 minutes`,
 } as const;

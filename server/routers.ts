@@ -19,6 +19,7 @@ import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { enforceLimit, requestIp } from "./limits";
+import { RESET_TOKEN_TTL_MS, emailResetConfigured, hashResetToken, newResetToken, resetLinkBase, sendResetEmail } from "./passwordReset";
 import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
 import { ruleFlagReasons } from "./checkInRules";
@@ -133,6 +134,25 @@ async function aiAllowance(coachId: number, kind: AiKind) {
     if (error instanceof AiLimitError) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: error.message });
     throw error;
   }
+}
+
+/**
+ * Sends a reset link if the email belongs to a coach. Runs after the request
+ * has been answered, so the reply and its timing never reveal whether the
+ * account exists; nothing here ever reaches the person asking.
+ */
+async function issuePasswordReset(email: string, linkBase: string | null): Promise<void> {
+  try {
+    // At most a few emails per address per hour; extra requests are dropped silently.
+    enforceLimit("passwordResetEmail", email);
+  } catch {
+    return;
+  }
+  const coach = await db.getCoachByEmail(email);
+  if (!coach || coach.isDemo || !linkBase) return;
+  const { token, tokenHash } = newResetToken();
+  await db.createPasswordReset(coach.id, tokenHash, new Date(Date.now() + RESET_TOKEN_TTL_MS));
+  await sendResetEmail(coach.email, `${linkBase}/reset-password/${token}`);
 }
 
 const templateNameSchema = z.string().trim().min(1, "Give the template a name.").max(120, "Template names can be up to 120 characters.");
@@ -308,6 +328,42 @@ export const appRouter = router({
           getSessionCookieOptions(ctx.req)
         );
         return publicCoach(coach);
+      }),
+
+    /** Whether "Forgot password?" by email is switched on (Resend settings present). */
+    emailResetAvailable: publicProcedure.query(() => ({ available: emailResetConfigured() })),
+
+    /** Always the same answer, whether or not the email has an account. */
+    requestPasswordReset: publicProcedure
+      .input(z.object({ email: z.string().trim().email().max(320) }))
+      .mutation(({ ctx, input }) => {
+        if (!emailResetConfigured()) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Password reset by email isn't switched on. Please contact support." });
+        }
+        limited("passwordResetRequest", ctx.req);
+        const email = input.email.toLowerCase();
+        const linkBase = resetLinkBase(ctx.req);
+        void issuePasswordReset(email, linkBase).catch(error =>
+          console.error("[Auth] Password reset not issued", JSON.stringify({ error: error instanceof Error ? error.message : String(error) }))
+        );
+        return { sent: true } as const;
+      }),
+
+    /** Sets a new password with a reset link: works once, within 30 minutes, then signs out every device. */
+    resetPassword: publicProcedure
+      .input(z.object({ token: z.string().min(20).max(100), password: z.string().max(200) }))
+      .mutation(async ({ ctx, input }) => {
+        limited("passwordResetSubmit", ctx.req);
+        if (input.password.length < MIN_PASSWORD_LENGTH) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: `Choose a password of at least ${MIN_PASSWORD_LENGTH} characters.` });
+        }
+        const coachId = await db.consumePasswordReset(hashResetToken(input.token));
+        if (coachId === null) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "This reset link has expired or has already been used. Ask for a new one." });
+        }
+        await db.endCoachSessions(coachId, sessionCutoff(), hashPassword(input.password));
+        console.info("[Auth] Password reset by email", JSON.stringify({ coachId }));
+        return { reset: true } as const;
       }),
 
     /** One-click entry for beta testers: signs in to the shared demo roster. */

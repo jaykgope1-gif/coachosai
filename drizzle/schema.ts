@@ -324,6 +324,23 @@ export const attentionActions = mysqlTable(
 );
 
 /**
+ * "Forgot password?" links. Only a SHA-256 hash of the token is stored; a
+ * link works once, for 30 minutes, and asking again replaces older links.
+ */
+export const passwordResets = mysqlTable(
+  "passwordResets",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    coachId: int("coachId").notNull(),
+    tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    usedAt: timestamp("usedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("passwordResets_coach").on(table.coachId)]
+);
+
+/**
  * Sessions ended with "Log out" before they expired. A session token carries a
  * random id (sid); a listed sid is refused. Rows can go once the token expires.
  */

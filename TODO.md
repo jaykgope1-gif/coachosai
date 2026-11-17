@@ -29,6 +29,13 @@
 - [x] **WhatsApp reminder**: optional phone (international form); overdue check-ins get "Remind on WhatsApp" (wa.me, coach presses send) or "Copy message".
 - [x] **Contact details optional**: email and phone never required on add, edit or import; hidden until the coach chooses to show them.
 
+## Phase 3: more coach features
+
+- [x] **Program templates**: save any program (or the draft in the builder) as a template, start a new program from one with no AI call, rename and delete.
+- [x] **Coach logs**: add/edit weigh-ins, lifts and sessions for a client (WhatsApp results); sessions can count for a program day; clients can't change coach entries.
+- [x] **Custom check-in questions**: per-coach form with 1–5 scale, number, short text and yes/no; default five kept; consent, honeypot and limits unchanged; signals and AI still work, with "Not enough data" when a standard question is missing.
+- [x] **Password reset by email**: Resend (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`), hashed single-use 30-minute links, rate-limited, same answer whether or not the account exists; hidden when not configured (founder reset stays).
+
 ## Hardening outcomes
 
 - [x] **P0 rate limits**: all program-generation, check-in-summary/regeneration, demo-login, login, public-form-read and public-form-submit paths are limited by coach/IP or token/IP, with a friendly `TOO_MANY_REQUESTS` message; the demo is capped at 20 entries/IP/day. Limiter is single-container in-memory and is not yet distributed.

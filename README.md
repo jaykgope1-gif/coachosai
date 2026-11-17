@@ -9,12 +9,14 @@ output is a draft for the coach to review.
 
 | Screen | Path | What it does |
 | --- | --- | --- |
-| Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. |
+| Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. "Forgot password?" appears when reset emails are set up. |
+| Forgot / reset password | `/forgot-password`, `/reset-password/:token` | Emailed link (Resend), single use, 30 minutes; same answer whether or not the email has an account. |
 | This week (home) | `/this-week` | Who needs you this week, ranked, with the evidence for each reason, a suggested next step and a copyable message. Mark Done / Next week / Not needed (with a note); a new check-in reopens a handled client. |
 | Clients | `/dashboard` | Roster with On track / Needs attention / At risk, first-steps checklist, CSV import (template, preview with errors) and "Export all data". |
-| Client profile | `/clients/:id` | Goals, progress chart, program vs logged (last week and this week, day by day), training logs, check-ins, notes, your weekly actions, photos, delete client. Contact details (optional email and phone) stay hidden until "show"; an overdue check-in offers "Remind on WhatsApp" (or "Copy message" without a phone). |
-| AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign. |
+| Client profile | `/clients/:id` | Goals, progress chart, program vs logged (last week and this week, day by day), training logs (the coach can add weigh-ins, lifts and sessions a client sent another way, e.g. WhatsApp), check-ins, notes, your weekly actions, photos, delete client. Contact details (optional email and phone) stay hidden until "show"; an overdue check-in offers "Remind on WhatsApp" (or "Copy message" without a phone). |
+| AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign; or start from one of the coach's templates (no AI). Save any program as a template; rename and delete them under "Your templates". |
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried. |
+| Check-in questions | `/check-ins/form` | The coach's own form: reword, reorder, add (1–5 scale, number, short text, yes/no) or remove questions; reset to the default five. |
 | Account settings | `/account` | Change password, log out of all devices, export all data (zip of CSVs), delete account. |
 | Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
 | Admin (founder) | `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, password resets, AI usage, tester feedback. |
@@ -62,6 +64,7 @@ Put these in `.env` locally (never commit it) or in your host's settings in prod
 | `COACHOS_MODEL` | Optional. Gemini model name; default `gemini-3-flash-preview`. |
 | `AI_PRICE_INPUT_PER_MILLION`, `AI_PRICE_OUTPUT_PER_MILLION` | Optional. US$ per million tokens used for the cost estimate on Admin → AI usage (defaults 0.50 and 3.00). |
 | `AI_DAILY_CALL_LIMIT` | Optional. Most model calls per day across all coaches, retries included (default 600). When reached, AI pauses until midnight; check-ins are still saved. |
+| `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL` | Optional. "Forgot password?" by email through Resend. `EMAIL_FROM` is a sender on a domain verified at Resend; `APP_URL` is the public address used in reset links (required in production, so a forged Host header can't redirect them). Without them the link is hidden and the founder resets passwords in Admin → Coaches. |
 | `ALERT_WEBHOOK_URL` | Optional. A Slack or Discord "incoming webhook" address. Unexpected errors and a failing database health check post a short note there (at most one per kind every 15 minutes; never client details or request contents). |
 
 ### Optional
@@ -102,6 +105,15 @@ data behind it:
 | Check-in flagged | AI or rule flag not explained by the above | medium |
 | Missed program days | Last week's logged lifts covered under 70% of the assigned program's days (clients who log only; not when the check-in already said so) | medium |
 | Asked for help, not read yet, energy sliding, no program assigned (any client), same program 6+ weeks, stopped logging (14–60 days) | — | low ("If you have time") |
+
+**Custom check-in questions:** the five standard questions keep their ids and answer keys, so
+the flag rules, AI summary and "This week" signals keep working when a coach rewords or reorders
+them (their type can't change). If a coach removes one, or a client leaves it blank, the checks
+that need it show "Not enough data" instead of guessing.
+
+**Coach logs:** weigh-ins, lifts and sessions the coach enters are marked as theirs; the client's
+log page labels them and can't change them. A session tied to a program day counts in "Program vs
+logged".
 
 **Program vs logged:** each day a client logged lifts counts for the assigned program day it shares
 the most exercises with (`server/plannedVsDone.ts`); other days show as "other sessions". Days named

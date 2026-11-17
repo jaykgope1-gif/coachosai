@@ -18,6 +18,7 @@ import {
   liftLogs,
   programs,
   programTemplates,
+  passwordResets,
   progressPhotos,
   revokedSessions,
   workoutSessions,
@@ -1529,6 +1530,33 @@ export async function markClientCheckInsRead(coachId: number, clientId: number, 
     .where(and(eq(checkIns.clientId, clientId), eq(checkIns.isRead, false), lte(checkIns.id, upToId)));
 }
 
+/* --------------------------------------------------------- password resets */
+
+/** Stores a new reset link for the coach and removes their older unused ones (and long-expired rows). */
+export async function createPasswordReset(coachId: number, tokenHash: string, expiresAt: Date): Promise<void> {
+  const db = await requireDb();
+  await db.delete(passwordResets).where(or(eq(passwordResets.coachId, coachId), lt(passwordResets.expiresAt, new Date(Date.now() - DAY_MS))));
+  await db.insert(passwordResets).values({ coachId, tokenHash, expiresAt });
+}
+
+/**
+ * Uses a reset link: marks it used only if it exists, is unused and hasn't
+ * expired, in one statement, so it can't be used twice. Returns the coach id.
+ */
+export async function consumePasswordReset(tokenHash: string, now = new Date()): Promise<number | null> {
+  const db = await requireDb();
+  const [result] = await db
+    .update(passwordResets)
+    .set({ usedAt: now })
+    .where(and(eq(passwordResets.tokenHash, tokenHash), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, now)));
+  if (Number((result as { affectedRows?: number }).affectedRows ?? 0) !== 1) return null;
+  const rows = await db.select({ coachId: passwordResets.coachId }).from(passwordResets).where(eq(passwordResets.tokenHash, tokenHash)).limit(1);
+  const coachId = rows[0]?.coachId ?? null;
+  // Any other link this coach asked for stops working too.
+  if (coachId !== null) await db.delete(passwordResets).where(and(eq(passwordResets.coachId, coachId), isNull(passwordResets.usedAt)));
+  return coachId;
+}
+
 /* ---------------------------------------------------------- check-in form */
 
 /** The coach's check-in questions, or the default five when they haven't changed them. */
@@ -1702,6 +1730,7 @@ export async function deleteCoachCompletely(coachId: number): Promise<{ clients:
     await tx.delete(attentionActions).where(eq(attentionActions.coachId, coachId));
     await tx.delete(programTemplates).where(eq(programTemplates.coachId, coachId));
     await tx.delete(checkInForms).where(eq(checkInForms.coachId, coachId));
+    await tx.delete(passwordResets).where(eq(passwordResets.coachId, coachId));
     await tx.delete(coaches).where(eq(coaches.id, coachId));
   });
   return { clients: ids.length };

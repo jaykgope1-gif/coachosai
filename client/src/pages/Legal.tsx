@@ -112,6 +112,14 @@ export function PrivacyPage() {
       </section>
 
       <section>
+        <h2>Password reset emails</h2>
+        <p>
+          If you use "Forgot password?", we send your coach account email address and a one-time link to our email provider,
+          Resend, so it can deliver the message. The link works once and expires after 30 minutes. No client details are sent.
+        </p>
+      </section>
+
+      <section>
         <h2>Where data is kept</h2>
         <p>
           Data is stored in a database and private file storage operated for us by [hosting provider(s) and region]. [Describe

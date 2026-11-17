@@ -15,6 +15,7 @@ import Dashboard from "@/pages/Dashboard";
 import { PrivacyPage, SupportPage, TermsPage } from "@/pages/Legal";
 import Login from "@/pages/Login";
 import NotFound from "@/pages/NotFound";
+import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/PasswordReset";
 import ProgramBuilder from "@/pages/ProgramBuilder";
 import ProgramShare from "@/pages/ProgramShare";
 import ThisWeek from "@/pages/ThisWeek";
@@ -91,6 +92,8 @@ function Router() {
     <Switch>
       <Route path="/" component={Root} />
       <Route path="/login" component={Login} />
+      <Route path="/forgot-password" component={ForgotPasswordPage} />
+      <Route path="/reset-password/:token">{params => <ResetPasswordPage token={params.token} />}</Route>
       <Route path="/this-week">
         <Protected>
           <ThisWeek />
