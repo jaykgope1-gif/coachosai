@@ -217,6 +217,19 @@ export type CheckInRecord = {
   isRead: boolean;
 };
 
+/** A coach's reusable program. */
+export type ProgramTemplate = {
+  id: number;
+  name: string;
+  title: string;
+  summary: string;
+  coachNotes: string;
+  days: ProgramDay[];
+  dayCount: number;
+  exerciseCount: number;
+  updatedAt: string;
+};
+
 export type SavedProgram = {
   id: number;
   clientId: number;

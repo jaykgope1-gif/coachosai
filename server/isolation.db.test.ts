@@ -180,6 +180,21 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(detail.plannedVsDone?.thisWeek.done).toBe(1);
   });
 
+  it("keeps program templates to their coach", async () => {
+    const template = await db.createProgramTemplate(ids.coachA, { name: "A's template", title: "T", summary: "", coachNotes: "secret plan", days: [{ id: "d", day: "Day 1", focus: "F", exercises: [{ id: "e", name: "Squat", sets: 3, reps: "5", notes: "" }] }] });
+    expect(template).toMatchObject({ name: "A's template", dayCount: 1, exerciseCount: 1 });
+    expect(await db.listProgramTemplates(ids.coachB)).toEqual([]);
+    expect(await db.renameProgramTemplate(ids.coachB, template.id, "Hacked")).toBe(false);
+    expect(await db.deleteProgramTemplate(ids.coachB, template.id)).toBe(false);
+    expect(await db.getProgramForCoach(ids.coachB, ids.programA)).toBeNull();
+    expect((await db.getProgramForCoach(ids.coachA, ids.programA))?.id).toBe(ids.programA);
+    expect(await db.renameProgramTemplate(ids.coachA, template.id, "Renamed")).toBe(true);
+    expect((await db.listProgramTemplates(ids.coachA)).map(t => t.name)).toEqual(["Renamed"]);
+    expect(await db.countProgramTemplates(ids.coachA)).toBe(1);
+    expect(await db.deleteProgramTemplate(ids.coachA, template.id)).toBe(true);
+    expect(await db.listProgramTemplates(ids.coachA)).toEqual([]);
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

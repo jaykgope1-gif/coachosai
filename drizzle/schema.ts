@@ -140,6 +140,26 @@ export const programs = mysqlTable("programs", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
 
+/**
+ * A coach's reusable program: saved from any program (or a draft), then used
+ * to start a new program for another client without calling the AI.
+ */
+export const programTemplates = mysqlTable(
+  "programTemplates",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    coachId: int("coachId").notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    title: varchar("title", { length: 200 }).notNull(),
+    summary: text("summary").notNull(),
+    coachNotes: text("coachNotes").notNull(),
+    days: json<ProgramDay[]>("days").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [index("programTemplates_coach").on(table.coachId)]
+);
+
 export const coachNotes = mysqlTable("coachNotes", {
   id: int("id").autoincrement().primaryKey(),
   clientId: int("clientId").notNull().unique(),
@@ -306,3 +326,4 @@ export type BodyweightLogRow = typeof bodyweightLogs.$inferSelect;
 export type LiftLogRow = typeof liftLogs.$inferSelect;
 export type ProgressPhotoRow = typeof progressPhotos.$inferSelect;
 export type AttentionActionRow = typeof attentionActions.$inferSelect;
+export type ProgramTemplateRow = typeof programTemplates.$inferSelect;

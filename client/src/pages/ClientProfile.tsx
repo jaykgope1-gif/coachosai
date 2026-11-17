@@ -202,6 +202,14 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
     onError: error => toast.error(error.message),
   });
 
+  const saveTemplate = trpc.templates.save.useMutation({
+    onSuccess: template => {
+      void utils.templates.list.invalidate();
+      toast.success(`Saved as template "${template.name}". Use it from the Program Builder for any client.`);
+    },
+    onError: error => toast.error(error.message),
+  });
+
   const newProgramShare = trpc.programs.newShareLink.useMutation({
     onSuccess: () => {
       detailQuery.refetch();
@@ -559,8 +567,19 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
               title="Assigned program"
               icon={Wand2}
               action={
-                <span className="text-xs text-soft">
+                <span className="flex items-center gap-3 text-xs text-soft">
                   Updated {relativeDays(client.assignedProgram.updatedAt)}
+                  <button
+                    type="button"
+                    disabled={saveTemplate.isPending}
+                    onClick={() => {
+                      const name = window.prompt("Name this template", client.assignedProgram!.title);
+                      if (name?.trim()) saveTemplate.mutate({ name: name.trim(), programId: client.assignedProgram!.id });
+                    }}
+                    className="font-semibold text-soft hover:text-foreground"
+                  >
+                    Save as template
+                  </button>
                 </span>
               }
             >

@@ -121,6 +121,8 @@ async function aiAllowance(coachId: number, kind: AiKind) {
   }
 }
 
+const templateNameSchema = z.string().trim().min(1, "Give the template a name.").max(120, "Template names can be up to 120 characters.");
+
 const tokenInput = z.object({ token: z.string().min(8).max(64) });
 
 /** The client behind a logging link, refusing revoked links and other coaches' sessions. */
@@ -637,6 +639,67 @@ export const appRouter = router({
         const token = await db.createProgramShare(ctx.coach.id, input.programId);
         if (!token) throw new TRPCError({ code: "NOT_FOUND", message: "That assigned program is not on your roster." });
         return { shareToken: token };
+      }),
+  }),
+
+  /** Reusable programs: save any program as a template, start new programs from one (no AI). */
+  templates: router({
+    list: protectedProcedure.query(({ ctx }) => db.listProgramTemplates(ctx.coach.id)),
+
+    /** Saves the program in the editor (or any of the coach's saved programs) as a template. */
+    save: protectedProcedure
+      .input(
+        z.union([
+          z.object({
+            name: templateNameSchema,
+            title: z.string().trim().min(1).max(200),
+            summary: z.string().max(2000).default(""),
+            coachNotes: z.string().max(2000).default(""),
+            days: z.array(daySchema).min(1).max(7),
+          }),
+          z.object({ name: templateNameSchema, programId: z.number().int().positive() }),
+        ])
+      )
+      .mutation(async ({ ctx, input }) => {
+        if ((await db.countProgramTemplates(ctx.coach.id)) >= db.MAX_TEMPLATES_PER_COACH) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: `You can keep up to ${db.MAX_TEMPLATES_PER_COACH} templates. Delete one you no longer use first.`,
+          });
+        }
+        let source: { title: string; summary: string; coachNotes: string; days: ProgramDay[] };
+        if ("programId" in input) {
+          const program = await db.getProgramForCoach(ctx.coach.id, input.programId);
+          if (!program) throw new TRPCError({ code: "NOT_FOUND", message: "That program is not on your roster." });
+          source = program;
+        } else {
+          source = { ...input, days: input.days as ProgramDay[] };
+        }
+        return db.createProgramTemplate(ctx.coach.id, {
+          name: input.name,
+          title: source.title,
+          summary: source.summary,
+          coachNotes: source.coachNotes,
+          days: source.days,
+        });
+      }),
+
+    rename: protectedProcedure
+      .input(z.object({ id: z.number().int().positive(), name: templateNameSchema }))
+      .mutation(async ({ ctx, input }) => {
+        if (!(await db.renameProgramTemplate(ctx.coach.id, input.id, input.name))) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That template doesn't exist any more." });
+        }
+        return { success: true } as const;
+      }),
+
+    delete: protectedProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        if (!(await db.deleteProgramTemplate(ctx.coach.id, input.id))) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That template doesn't exist any more." });
+        }
+        return { success: true } as const;
       }),
   }),
 

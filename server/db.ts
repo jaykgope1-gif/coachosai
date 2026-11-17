@@ -16,6 +16,7 @@ import {
   feedback,
   liftLogs,
   programs,
+  programTemplates,
   progressPhotos,
   revokedSessions,
   workoutSessions,
@@ -43,6 +44,7 @@ import type {
   ClientSummary,
   ProgramDay,
   ProgramStatus,
+  ProgramTemplate,
   SavedProgram,
 } from "@shared/coach";
 import { isSummaryPending } from "@shared/coach";
@@ -1410,6 +1412,79 @@ export async function markClientCheckInsRead(coachId: number, clientId: number, 
     .where(and(eq(checkIns.clientId, clientId), eq(checkIns.isRead, false), lte(checkIns.id, upToId)));
 }
 
+/* --------------------------------------------------------- program templates */
+
+/** Most templates one coach can keep. */
+export const MAX_TEMPLATES_PER_COACH = 50;
+
+function toTemplate(row: typeof programTemplates.$inferSelect): ProgramTemplate {
+  return {
+    id: row.id,
+    name: row.name,
+    title: row.title,
+    summary: row.summary,
+    coachNotes: row.coachNotes,
+    days: row.days,
+    dayCount: row.days.length,
+    exerciseCount: row.days.reduce((total, day) => total + day.exercises.length, 0),
+    updatedAt: new Date(row.updatedAt).toISOString(),
+  };
+}
+
+export async function listProgramTemplates(coachId: number): Promise<ProgramTemplate[]> {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(programTemplates)
+    .where(eq(programTemplates.coachId, coachId))
+    .orderBy(programTemplates.name, programTemplates.id);
+  return rows.map(toTemplate);
+}
+
+export async function countProgramTemplates(coachId: number): Promise<number> {
+  const db = await requireDb();
+  const rows = await db.select({ value: sql<number>`count(*)` }).from(programTemplates).where(eq(programTemplates.coachId, coachId));
+  return Number(rows[0]?.value ?? 0);
+}
+
+export async function createProgramTemplate(
+  coachId: number,
+  input: { name: string; title: string; summary: string; coachNotes: string; days: ProgramDay[] }
+): Promise<ProgramTemplate> {
+  const db = await requireDb();
+  const [result] = await db.insert(programTemplates).values({ coachId, ...input }).$returningId();
+  const rows = await db.select().from(programTemplates).where(eq(programTemplates.id, result.id)).limit(1);
+  return toTemplate(rows[0]);
+}
+
+/** One of this coach's programs, for "Save as template". Null if it isn't theirs. */
+export async function getProgramForCoach(coachId: number, programId: number): Promise<ProgramRow | null> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ program: programs })
+    .from(programs)
+    .innerJoin(clients, eq(clients.id, programs.clientId))
+    .where(and(eq(programs.id, programId), eq(clients.coachId, coachId)))
+    .limit(1);
+  return rows[0]?.program ?? null;
+}
+
+export async function renameProgramTemplate(coachId: number, id: number, name: string): Promise<boolean> {
+  const db = await requireDb();
+  const owned = and(eq(programTemplates.id, id), eq(programTemplates.coachId, coachId));
+  if ((await db.select({ id: programTemplates.id }).from(programTemplates).where(owned).limit(1)).length === 0) return false;
+  await db.update(programTemplates).set({ name }).where(owned);
+  return true;
+}
+
+export async function deleteProgramTemplate(coachId: number, id: number): Promise<boolean> {
+  const db = await requireDb();
+  const owned = and(eq(programTemplates.id, id), eq(programTemplates.coachId, coachId));
+  if ((await db.select({ id: programTemplates.id }).from(programTemplates).where(owned).limit(1)).length === 0) return false;
+  await db.delete(programTemplates).where(owned);
+  return true;
+}
+
 /* -------------------------------------------------------------------- export */
 
 /** Everything a coach owns, for "Export all data". Only this coach's clients and their rows. */
@@ -1486,6 +1561,7 @@ export async function deleteCoachCompletely(coachId: number): Promise<{ clients:
     await tx.delete(feedback).where(eq(feedback.coachId, coachId));
     await tx.delete(aiCoachUsage).where(eq(aiCoachUsage.coachId, coachId));
     await tx.delete(attentionActions).where(eq(attentionActions.coachId, coachId));
+    await tx.delete(programTemplates).where(eq(programTemplates.coachId, coachId));
     await tx.delete(coaches).where(eq(coaches.id, coachId));
   });
   return { clients: ids.length };

@@ -1,8 +1,11 @@
 import { trpc } from "@/lib/trpc";
-import type { ProgramDay, ProgramDraft } from "@shared/coach";
+import type { ProgramDay, ProgramDraft, ProgramTemplate } from "@shared/coach";
 import {
+  BookmarkPlus,
   Check,
   Copy,
+  LayoutTemplate,
+  Pencil,
   Plus,
   RefreshCw,
   Sparkles,
@@ -15,6 +18,104 @@ import { useLocation } from "wouter";
 
 function newId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+/** A template's days with fresh ids, so editing the new program never touches the template. */
+function fromTemplate(template: ProgramTemplate): ProgramDraft {
+  return {
+    title: template.title,
+    summary: template.summary,
+    coachNotes: template.coachNotes,
+    days: template.days.map(day => ({
+      ...day,
+      id: newId("d"),
+      exercises: day.exercises.map(exercise => ({ ...exercise, id: newId("e") })),
+    })),
+  };
+}
+
+/** The coach's templates: rename or delete. Starting from one happens in step 2. */
+function TemplateList({ templates, onChanged }: { templates: ProgramTemplate[]; onChanged: () => void }) {
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [name, setName] = useState("");
+  const rename = trpc.templates.rename.useMutation({
+    onSuccess: () => {
+      setEditingId(null);
+      toast.success("Template renamed.");
+      onChanged();
+    },
+    onError: error => toast.error(error.message),
+  });
+  const remove = trpc.templates.delete.useMutation({
+    onSuccess: () => {
+      toast.success("Template deleted. Programs made from it are unchanged.");
+      onChanged();
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  return (
+    <section className="card-surface animate-rise overflow-hidden">
+      <div className="flex items-center gap-2 px-4 pt-4 pb-3">
+        <LayoutTemplate className="h-4 w-4 text-soft" />
+        <h2 className="text-sm font-semibold">Your templates</h2>
+        <span className="text-xs text-soft">{templates.length}</span>
+      </div>
+      <ul className="border-t border-border">
+        {templates.map(template => (
+          <li key={template.id} className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
+            {editingId === template.id ? (
+              <form
+                className="flex min-w-0 flex-1 gap-2"
+                onSubmit={event => {
+                  event.preventDefault();
+                  rename.mutate({ id: template.id, name });
+                }}
+              >
+                <label className="sr-only" htmlFor={`rename-${template.id}`}>
+                  New name for {template.name}
+                </label>
+                <input id={`rename-${template.id}`} className="field text-sm" value={name} maxLength={120} onChange={event => setName(event.target.value)} autoFocus />
+                <button type="submit" disabled={rename.isPending || !name.trim()} className="rounded-xl bg-lime px-3 py-2 text-xs font-semibold text-lime-foreground disabled:opacity-50">
+                  Save
+                </button>
+                <button type="button" onClick={() => setEditingId(null)} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">
+                  Cancel
+                </button>
+              </form>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{template.name}</span>
+                  <span className="block text-xs text-soft">
+                    {template.dayCount} day{template.dayCount === 1 ? "" : "s"} · {template.exerciseCount} exercises
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingId(template.id);
+                    setName(template.name);
+                  }}
+                  className="flex items-center gap-1 text-xs font-semibold text-soft hover:text-foreground"
+                >
+                  <Pencil className="h-3.5 w-3.5" /> Rename
+                </button>
+                <button
+                  type="button"
+                  disabled={remove.isPending}
+                  onClick={() => window.confirm(`Delete the template "${template.name}"? Programs already made from it stay as they are.`) && remove.mutate({ id: template.id })}
+                  className="flex items-center gap-1 text-xs font-semibold text-soft hover:text-danger"
+                >
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                </button>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 function StepHeading({
@@ -63,6 +164,25 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
   const [instructions, setInstructions] = useState("");
   const [draft, setDraft] = useState<ProgramDraft | null>(null);
   const [loadedClientId, setLoadedClientId] = useState<number | null>(null);
+  const templatesQuery = trpc.templates.list.useQuery();
+  const templates = templatesQuery.data ?? [];
+  const [templateId, setTemplateId] = useState<number | "">("");
+  const [templateName, setTemplateName] = useState<string | null>(null);
+  const saveTemplate = trpc.templates.save.useMutation({
+    onSuccess: template => {
+      setTemplateName(null);
+      toast.success(`Saved as template "${template.name}".`);
+      void templatesQuery.refetch();
+    },
+    onError: error => toast.error(error.message),
+  });
+  const applyTemplate = () => {
+    const template = templates.find(option => option.id === templateId);
+    if (!template) return;
+    if (draft && !window.confirm(`Replace the current draft with the template "${template.name}"?`)) return;
+    setDraft(fromTemplate(template));
+    toast.success(`Started from "${template.name}". Edit it for ${client?.name ?? "this client"} before you assign it.`);
+  };
 
   // Pre-fill the brief the moment a client is picked: the coach should never
   // retype what the roster already knows.
@@ -390,6 +510,36 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
               </span>
             </div>
 
+            {templates.length > 0 && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-white/3 p-3">
+                <LayoutTemplate className="h-4 w-4 text-soft" />
+                <label className="text-xs font-semibold text-soft" htmlFor="pb-template">
+                  Or start from a template (no AI)
+                </label>
+                <select
+                  id="pb-template"
+                  className="field max-w-xs flex-1 py-1.5 text-sm"
+                  value={templateId}
+                  onChange={event => setTemplateId(event.target.value ? Number(event.target.value) : "")}
+                >
+                  <option value="">Choose a template…</option>
+                  {templates.map(template => (
+                    <option key={template.id} value={template.id}>
+                      {template.name} ({template.dayCount} days)
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={templateId === ""}
+                  onClick={applyTemplate}
+                  className="rounded-xl border border-lime/40 bg-lime-soft px-3 py-1.5 text-xs font-semibold text-lime disabled:opacity-50"
+                >
+                  Use template
+                </button>
+              </div>
+            )}
+
             {generate.isPending && (
               <div className="mt-4 space-y-2">
                 {[0, 1, 2].map(index => (
@@ -410,6 +560,14 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
               hint={`${draft.days.length} days · ${exerciseCount} exercises · saved programs stay with the client`}
             />
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={!canSave}
+                onClick={() => setTemplateName(value => (value === null ? draft.title.trim() || "Weekly program" : null))}
+                className="flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground disabled:opacity-40"
+              >
+                <BookmarkPlus className="h-3.5 w-3.5" /> Save as template
+              </button>
               <button
                 type="button"
                 disabled={!canSave || save.isPending}
@@ -449,6 +607,28 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
               </button>
             </div>
           </div>
+
+          {templateName !== null && (
+            <form
+              className="mt-3 flex flex-wrap items-end gap-2 rounded-xl border border-border bg-white/3 p-3"
+              onSubmit={event => {
+                event.preventDefault();
+                saveTemplate.mutate({ name: templateName, title: draft.title.trim() || "Weekly program", summary: draft.summary, coachNotes: draft.coachNotes, days: draft.days });
+              }}
+            >
+              <label className="min-w-0 flex-1">
+                <span className="label-caps">Template name</span>
+                <input className="field mt-1.5 text-sm" value={templateName} maxLength={120} onChange={event => setTemplateName(event.target.value)} autoFocus />
+              </label>
+              <button type="submit" disabled={saveTemplate.isPending || !templateName.trim()} className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground disabled:opacity-50">
+                {saveTemplate.isPending ? "Saving…" : "Save template"}
+              </button>
+              <button type="button" onClick={() => setTemplateName(null)} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">
+                Cancel
+              </button>
+              <p className="w-full text-[11px] text-soft">The template keeps the days, exercises and notes; it doesn't change this client's program.</p>
+            </form>
+          )}
 
           {!canSave && (
             <p className="mt-3 rounded-xl border border-warn/35 bg-warn/10 px-3 py-2 text-xs text-warn">
@@ -612,6 +792,8 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
           </div>
         </section>
       )}
+
+      {templates.length > 0 && <TemplateList templates={templates} onChanged={() => void templatesQuery.refetch()} />}
 
       {!client && !clientsQuery.isLoading && (
         <section className="card-surface flex flex-col items-center px-6 py-12 text-center">
