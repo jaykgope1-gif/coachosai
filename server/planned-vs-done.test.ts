@@ -74,3 +74,34 @@ describe("planned vs done for a client", () => {
     expect(plannedVsDone({ days: [], assignedAt: now }, [], now)).toBeNull();
   });
 });
+
+describe("sessions the coach logged", () => {
+  it("count for the program day the coach picked, and other sessions as extras", () => {
+    const week = weekProgress(
+      program,
+      [lift("2026-11-11", "Back squat")],
+      "2026-11-09",
+      "2026-11-18",
+      [
+        { performedOn: "2026-11-10", programDayId: "d3", status: "completed" },
+        { performedOn: "2026-11-11", programDayId: "d1", status: "completed" },
+        { performedOn: "2026-11-13", programDayId: null, status: "completed" },
+        { performedOn: "2026-11-14", programDayId: "d2", status: "missed" },
+      ]
+    );
+    // d3 and d1 from the coach's sessions; the 11th's squat isn't matched again because a session covers that day.
+    expect(week.days.map(d => [d.id, d.status, d.loggedOn])).toEqual([
+      ["d1", "done", "2026-11-11"],
+      ["d2", "missed", null],
+      ["d3", "done", "2026-11-10"],
+    ]);
+    expect(week.otherSessions).toEqual(["2026-11-13"]);
+  });
+
+  it("make a client who only reports to the coach count as logging training", () => {
+    const now = new Date(2026, 10, 18, 12);
+    const result = plannedVsDone({ days: program, assignedAt: new Date(2026, 9, 1) }, [], now, [{ performedOn: "2026-11-16", programDayId: "d1", status: "completed" }])!;
+    expect(result.logsTraining).toBe(true);
+    expect(result.thisWeek.done).toBe(1);
+  });
+});

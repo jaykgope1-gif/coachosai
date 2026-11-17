@@ -51,12 +51,25 @@ export function buildExportFiles(data: ExportData, now = new Date()): Record<str
       ]),
     ]),
     "bodyweight-logs.csv": toCsv([
-      ["client id", "client", "date", "weight (kg)"],
-      ...data.bodyweights.map(row => [...who(row.clientId), row.loggedOn, row.weightKg]),
+      ["client id", "client", "date", "weight (kg)", "entered by"],
+      ...data.bodyweights.map(row => [...who(row.clientId), row.loggedOn, row.weightKg, row.enteredBy]),
     ]),
     "lift-logs.csv": toCsv([
-      ["client id", "client", "date", "exercise", "sets", "reps", "weight (kg)", "note"],
-      ...data.lifts.map(row => [...who(row.clientId), row.loggedOn, row.exercise, row.sets, row.reps, row.weightKg, row.note ?? ""]),
+      ["client id", "client", "date", "exercise", "sets", "reps", "weight (kg)", "note", "entered by"],
+      ...data.lifts.map(row => [...who(row.clientId), row.loggedOn, row.exercise, row.sets, row.reps, row.weightKg, row.note ?? "", row.enteredBy]),
+    ]),
+    "workout-sessions.csv": toCsv([
+      ["client id", "client", "date", "session", "focus", "status", "program day id", "note", "source"],
+      ...data.sessions.map(row => [
+        ...who(row.clientId),
+        todayIso(new Date(row.performedAt)),
+        row.name,
+        row.focus,
+        row.status,
+        row.programDayId ?? "",
+        row.note ?? "",
+        row.source === "coach" ? "logged by coach" : "sample data",
+      ]),
     ]),
     "programs.csv": toCsv([
       ["program id", "client id", "client", "title", "status", "summary", "coach notes", "created at (UTC)", "updated at (UTC)"],

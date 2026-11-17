@@ -70,7 +70,7 @@ function roundTenth(value: number): number {
   return Math.round(value * 10) / 10;
 }
 
-const logDate = z
+export const logDate = z
   .string()
   .refine(value => isAllowedLogDate(value), {
     message: `Choose a date from the last ${MAX_BACKDATE_DAYS} days.`,

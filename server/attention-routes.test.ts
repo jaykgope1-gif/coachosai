@@ -40,6 +40,7 @@ const sam = {
   phone: null,
   assignedProgram: null,
   recentLifts: [],
+  recentSessions: [],
   daysPerWeek: 4,
   addedAt: new Date(Date.now() - 60 * 86_400_000),
   missedCheckIns: 0,

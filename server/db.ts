@@ -517,8 +517,8 @@ export async function getClientDetail(
       .select()
       .from(workoutSessions)
       .where(eq(workoutSessions.clientId, clientId))
-      .orderBy(desc(workoutSessions.performedAt))
-      .limit(12),
+      .orderBy(desc(workoutSessions.performedAt), desc(workoutSessions.id))
+      .limit(20),
     db.select().from(coachNotes).where(eq(coachNotes.clientId, clientId)).limit(1),
     db
       .select()
@@ -546,7 +546,12 @@ export async function getClientDetail(
     checkInOverdue:
       summary.daysSinceCheckIn === null ? sinceAdded >= FIRST_CHECK_IN_NUDGE_DAYS : summary.daysSinceCheckIn >= OVERDUE_DAYS,
     plannedVsDone: assigned
-      ? plannedVsDone({ days: assigned.days, assignedAt: new Date(assigned.createdAt) }, logs.lifts)
+      ? plannedVsDone(
+          { days: assigned.days, assignedAt: new Date(assigned.createdAt) },
+          logs.lifts,
+          new Date(),
+          sessionRows.filter(s => s.source === "coach").map(toLoggedSession)
+        )
       : null,
     equipment: row.equipment,
     injuriesNotes: row.injuriesNotes,
@@ -574,6 +579,9 @@ export async function getClientDetail(
       focus: s.focus,
       volumeKg: s.volumeKg,
       status: s.status,
+      source: s.source,
+      programDayId: s.programDayId,
+      note: s.note,
     })),
     checkIns: checkInRows.map(c => toCheckInRecord(c, row.name)),
     notes: noteRows[0]?.body ?? "",
@@ -949,7 +957,9 @@ function toBodyweightLog(row: BodyweightLogRow, now = new Date()): BodyweightLog
     loggedOn: row.loggedOn,
     weightKg: Number(row.weightKg),
     createdAt: new Date(row.createdAt).toISOString(),
-    editable: isWithinEditWindow(row.createdAt, now),
+    // Clients can fix their own entries for a while; never one the coach entered.
+    editable: row.enteredBy === "client" && isWithinEditWindow(row.createdAt, now),
+    enteredBy: row.enteredBy,
   };
 }
 
@@ -963,7 +973,8 @@ function toLiftLog(row: LiftLogRow, now = new Date()): LiftLog {
     weightKg: Number(row.weightKg),
     note: row.note,
     createdAt: new Date(row.createdAt).toISOString(),
-    editable: isWithinEditWindow(row.createdAt, now),
+    editable: row.enteredBy === "client" && isWithinEditWindow(row.createdAt, now),
+    enteredBy: row.enteredBy,
   };
 }
 
@@ -1003,6 +1014,18 @@ export async function getAssignedProgramExercises(clientId: number): Promise<str
   return (rows[0]?.days ?? []).flatMap(day => day.exercises.map(exercise => exercise.name));
 }
 
+/** Day ids of the client's assigned program (newest assigned one), for checking a coach-logged session. */
+export async function getAssignedProgramDayIds(clientId: number): Promise<string[]> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ days: programs.days })
+    .from(programs)
+    .where(and(eq(programs.clientId, clientId), eq(programs.status, "assigned")))
+    .orderBy(desc(programs.updatedAt))
+    .limit(1);
+  return (rows[0]?.days ?? []).map(day => day.id);
+}
+
 /** Entries this client created today (both kinds), for the daily cap. */
 export async function countClientEntriesToday(clientId: number): Promise<number> {
   const db = await requireDb();
@@ -1025,8 +1048,94 @@ export async function upsertBodyweight(clientId: number, input: BodyweightInput)
   const db = await requireDb();
   await db
     .insert(bodyweightLogs)
-    .values({ clientId, loggedOn: input.loggedOn, weightKg: input.weightKg })
-    .onDuplicateKeyUpdate({ set: { weightKg: input.weightKg, createdAt: new Date() } });
+    .values({ clientId, loggedOn: input.loggedOn, weightKg: input.weightKg, enteredBy: "client" })
+    .onDuplicateKeyUpdate({ set: { weightKg: input.weightKg, enteredBy: "client", createdAt: new Date() } });
+}
+
+/* ------------------------------------------------- coach logs for the client */
+
+/** A day (YYYY-MM-DD) as a timestamp at local midday, so it stays the same day in every time zone nearby. */
+function middayOf(iso: string): Date {
+  const [year, month, day] = iso.split("-").map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+
+function toLoggedSession(row: { performedAt: Date; programDayId: string | null; status: "completed" | "missed" }) {
+  return { performedOn: todayIso(new Date(row.performedAt)), programDayId: row.programDayId, status: row.status };
+}
+
+/** The coach records a weigh-in (one per day: it replaces that day's entry). False if not their client. */
+export async function upsertBodyweightAsCoach(coachId: number, clientId: number, input: BodyweightInput): Promise<boolean> {
+  if (!(await getClientRow(coachId, clientId))) return false;
+  const db = await requireDb();
+  await db
+    .insert(bodyweightLogs)
+    .values({ clientId, loggedOn: input.loggedOn, weightKg: input.weightKg, enteredBy: "coach" })
+    .onDuplicateKeyUpdate({ set: { weightKg: input.weightKg, enteredBy: "coach", createdAt: new Date() } });
+  return true;
+}
+
+/**
+ * The coach adds a lift for their client, or edits one they entered before.
+ * Returns the entry's id, or null when the client or entry isn't theirs (or
+ * the entry was the client's own).
+ */
+export async function saveLiftAsCoach(coachId: number, clientId: number, liftId: number | null, input: LiftInput): Promise<number | null> {
+  if (!(await getClientRow(coachId, clientId))) return null;
+  const db = await requireDb();
+  if (liftId === null) {
+    const [result] = await db.insert(liftLogs).values({ clientId, ...input, enteredBy: "coach" }).$returningId();
+    return result.id;
+  }
+  const owned = and(eq(liftLogs.id, liftId), eq(liftLogs.clientId, clientId), eq(liftLogs.enteredBy, "coach"));
+  if ((await db.select({ id: liftLogs.id }).from(liftLogs).where(owned).limit(1)).length === 0) return null;
+  await db.update(liftLogs).set(input).where(owned);
+  return liftId;
+}
+
+export type CoachSessionInput = {
+  performedOn: string;
+  name: string;
+  focus: string;
+  status: "completed" | "missed";
+  programDayId: string | null;
+  note: string | null;
+};
+
+/** The coach adds a workout session, or edits one they logged. Null when not theirs. */
+export async function saveSessionAsCoach(coachId: number, clientId: number, sessionId: number | null, input: CoachSessionInput): Promise<number | null> {
+  if (!(await getClientRow(coachId, clientId))) return null;
+  const db = await requireDb();
+  const values = {
+    performedAt: middayOf(input.performedOn),
+    name: input.name,
+    focus: input.focus,
+    status: input.status,
+    programDayId: input.programDayId,
+    note: input.note,
+  };
+  if (sessionId === null) {
+    const [result] = await db.insert(workoutSessions).values({ clientId, volumeKg: 0, source: "coach", ...values }).$returningId();
+    return result.id;
+  }
+  const owned = and(eq(workoutSessions.id, sessionId), eq(workoutSessions.clientId, clientId), eq(workoutSessions.source, "coach"));
+  if ((await db.select({ id: workoutSessions.id }).from(workoutSessions).where(owned).limit(1)).length === 0) return null;
+  await db.update(workoutSessions).set(values).where(owned);
+  return sessionId;
+}
+
+/** Deletes one of this coach's clients' sessions. */
+export async function deleteSessionAsCoach(coachId: number, sessionId: number): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ id: workoutSessions.id })
+    .from(workoutSessions)
+    .innerJoin(clients, eq(clients.id, workoutSessions.clientId))
+    .where(and(eq(workoutSessions.id, sessionId), eq(clients.coachId, coachId)))
+    .limit(1);
+  if (!rows[0]) return false;
+  await db.delete(workoutSessions).where(eq(workoutSessions.id, sessionId));
+  return true;
 }
 
 export async function addLift(clientId: number, input: LiftInput): Promise<number> {
@@ -1049,7 +1158,7 @@ export async function updateClientLift(clientId: number, liftId: number, input: 
     .from(liftLogs)
     .where(and(eq(liftLogs.id, liftId), eq(liftLogs.clientId, clientId)))
     .limit(1);
-  if (!rows[0] || !isWithinEditWindow(rows[0].createdAt)) return false;
+  if (!rows[0] || rows[0].enteredBy !== "client" || !isWithinEditWindow(rows[0].createdAt)) return false;
   await db.update(liftLogs).set(input).where(and(eq(liftLogs.id, liftId), eq(liftLogs.clientId, clientId)));
   return true;
 }
@@ -1062,11 +1171,11 @@ export async function deleteClientLog(
   const db = await requireDb();
   const table = kind === "bodyweight" ? bodyweightLogs : liftLogs;
   const rows = await db
-    .select({ createdAt: table.createdAt })
+    .select({ createdAt: table.createdAt, enteredBy: table.enteredBy })
     .from(table)
     .where(and(eq(table.id, id), eq(table.clientId, clientId)))
     .limit(1);
-  if (!rows[0] || !isWithinEditWindow(rows[0].createdAt)) return false;
+  if (!rows[0] || rows[0].enteredBy !== "client" || !isWithinEditWindow(rows[0].createdAt)) return false;
   await db.delete(table).where(and(eq(table.id, id), eq(table.clientId, clientId)));
   return true;
 }
@@ -1246,7 +1355,7 @@ export async function getAttentionRoster(coachId: number, onlyClientId?: number)
   const ids = rows.map(row => row.id);
 
   const liftsSince = shiftIsoDays(todayIso(), -35);
-  const [checkInRows, programRows, weightDays, liftDays, recentLiftRows] = await Promise.all([
+  const [checkInRows, programRows, weightDays, liftDays, recentLiftRows, recentSessionRows] = await Promise.all([
     db
       .select({
         id: checkIns.id,
@@ -1278,6 +1387,10 @@ export async function getAttentionRoster(coachId: number, onlyClientId?: number)
       .select({ clientId: liftLogs.clientId, loggedOn: liftLogs.loggedOn, exercise: liftLogs.exercise })
       .from(liftLogs)
       .where(and(inArray(liftLogs.clientId, ids), gte(liftLogs.loggedOn, liftsSince))),
+    db
+      .select({ clientId: workoutSessions.clientId, performedAt: workoutSessions.performedAt, programDayId: workoutSessions.programDayId, status: workoutSessions.status })
+      .from(workoutSessions)
+      .where(and(inArray(workoutSessions.clientId, ids), eq(workoutSessions.source, "coach"), gte(workoutSessions.performedAt, middayOf(liftsSince)))),
   ]);
 
   const byClient = new Map<number, AttentionClientInput>();
@@ -1295,6 +1408,7 @@ export async function getAttentionRoster(coachId: number, onlyClientId?: number)
       assignedProgramUpdatedAt: null,
       assignedProgram: null,
       recentLifts: [],
+      recentSessions: [],
       lastLoggedOn: null,
     });
   }
@@ -1312,6 +1426,7 @@ export async function getAttentionRoster(coachId: number, onlyClientId?: number)
     }
   }
   for (const row of recentLiftRows) byClient.get(row.clientId)?.recentLifts.push({ loggedOn: row.loggedOn, exercise: row.exercise });
+  for (const row of recentSessionRows) byClient.get(row.clientId)?.recentSessions.push(toLoggedSession(row));
   for (const row of [...weightDays, ...liftDays]) {
     const entry = byClient.get(row.clientId);
     if (entry && row.day && (!entry.lastLoggedOn || row.day > entry.lastLoggedOn)) entry.lastLoggedOn = row.day;
@@ -1493,12 +1608,13 @@ export async function getExportData(coachId: number) {
   const clientRows = await db.select().from(clients).where(eq(clients.coachId, coachId)).orderBy(clients.name);
   const ids = clientRows.map(row => row.id);
   if (ids.length === 0) {
-    return { clients: clientRows, checkIns: [], bodyweights: [], lifts: [], programs: [], notes: [], actions: [] };
+    return { clients: clientRows, checkIns: [], bodyweights: [], lifts: [], sessions: [], programs: [], notes: [], actions: [] };
   }
-  const [checkInRows, bodyweightRows, liftRows, programRows, noteRows, actionRows] = await Promise.all([
+  const [checkInRows, bodyweightRows, liftRows, sessionRows, programRows, noteRows, actionRows] = await Promise.all([
     db.select().from(checkIns).where(inArray(checkIns.clientId, ids)).orderBy(checkIns.clientId, checkIns.submittedAt),
     db.select().from(bodyweightLogs).where(inArray(bodyweightLogs.clientId, ids)).orderBy(bodyweightLogs.clientId, bodyweightLogs.loggedOn),
     db.select().from(liftLogs).where(inArray(liftLogs.clientId, ids)).orderBy(liftLogs.clientId, liftLogs.loggedOn, liftLogs.id),
+    db.select().from(workoutSessions).where(inArray(workoutSessions.clientId, ids)).orderBy(workoutSessions.clientId, workoutSessions.performedAt),
     db.select().from(programs).where(inArray(programs.clientId, ids)).orderBy(programs.clientId, programs.createdAt),
     db.select().from(coachNotes).where(inArray(coachNotes.clientId, ids)),
     db
@@ -1512,6 +1628,7 @@ export async function getExportData(coachId: number) {
     checkIns: checkInRows,
     bodyweights: bodyweightRows,
     lifts: liftRows,
+    sessions: sessionRows,
     programs: programRows,
     notes: noteRows,
     actions: actionRows,

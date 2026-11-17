@@ -175,6 +175,11 @@ export const workoutSessions = mysqlTable("workoutSessions", {
   focus: varchar("focus", { length: 120 }).notNull(),
   volumeKg: int("volumeKg").notNull().default(0),
   status: mysqlEnum("status", ["completed", "missed"]).notNull().default("completed"),
+  /** "sample" rows come with the example roster; "coach" rows the coach logged for the client. */
+  source: mysqlEnum("source", ["sample", "coach"]).notNull().default("sample"),
+  /** The assigned program day this session was (planned vs done), when the coach picked one. */
+  programDayId: varchar("programDayId", { length: 64 }),
+  note: varchar("note", { length: 300 }),
 });
 
 export const feedback = mysqlTable("feedback", {
@@ -198,6 +203,8 @@ export const bodyweightLogs = mysqlTable(
     clientId: int("clientId").notNull(),
     loggedOn: dateOnly("loggedOn").notNull(),
     weightKg: decimal("weightKg", { precision: 5, scale: 1, mode: "number" }).notNull(),
+    /** Who entered it: the client through their link, or the coach (e.g. from a WhatsApp message). */
+    enteredBy: mysqlEnum("enteredBy", ["client", "coach"]).notNull().default("client"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   table => [uniqueIndex("bodyweightLogs_client_day").on(table.clientId, table.loggedOn)]
@@ -214,6 +221,8 @@ export const liftLogs = mysqlTable(
     reps: int("reps").notNull(),
     weightKg: decimal("weightKg", { precision: 5, scale: 1, mode: "number" }).notNull(),
     note: varchar("note", { length: 200 }),
+    /** Who entered it: the client through their link, or the coach. Clients can't change coach entries. */
+    enteredBy: mysqlEnum("enteredBy", ["client", "coach"]).notNull().default("client"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   table => [index("liftLogs_client_day").on(table.clientId, table.loggedOn)]

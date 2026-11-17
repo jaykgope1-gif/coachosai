@@ -9,7 +9,7 @@ import type {
   WeeklyQueue,
 } from "@shared/attention";
 import type { CheckInAnswers, CheckInFlag, ProgramDay } from "@shared/coach";
-import { plannedVsDone, type LoggedLift } from "./plannedVsDone";
+import { plannedVsDone, type LoggedLift, type LoggedSession } from "./plannedVsDone";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { asksForHelp, reportsPain } from "./checkInRules";
 import { weekStartIso } from "./logs";
@@ -91,6 +91,8 @@ export type AttentionClientInput = {
   assignedProgram: { days: ProgramDay[]; assignedAt: Date } | null;
   /** Lifts logged in the last five weeks or so (planned vs done, and whether they log at all). */
   recentLifts: LoggedLift[];
+  /** Sessions the coach logged for the client in the same window. */
+  recentSessions: LoggedSession[];
   /** Most recent day the client logged anything (YYYY-MM-DD), or null. */
   lastLoggedOn: string | null;
 };
@@ -181,9 +183,11 @@ export function clientSignals(client: AttentionClientInput, now = new Date()): A
 
   // The program against the client's own logs. Only for clients who log, and
   // not when the check-in already reported missed sessions.
-  const progress = plannedVsDone(client.assignedProgram, client.recentLifts, now);
+  const progress = plannedVsDone(client.assignedProgram, client.recentLifts, now, client.recentSessions);
   const last = progress?.lastWeek;
-  const loggedBefore = client.recentLifts.some(lift => last && lift.loggedOn < last.weekStart);
+  const loggedBefore =
+    client.recentLifts.some(lift => last && lift.loggedOn < last.weekStart) ||
+    client.recentSessions.some(session => last && session.performedOn < last.weekStart);
   if (last && loggedBefore && last.planned > 0 && last.done / last.planned < ADHERENCE_THRESHOLD && !signals.some(signal => signal.code === "low_adherence")) {
     const missed = last.days.filter(day => day.status === "missed").map(day => day.label);
     signals.push({
@@ -398,7 +402,7 @@ function messageFor(signal: AttentionSignal | undefined, client: AttentionClient
     case "program_stale":
       return `Hi ${name}, you've been on this program for a while, nice work sticking with it. I'm planning your next block: anything you'd like more or less of?`;
     case "planned_missed": {
-      const last = plannedVsDone(client.assignedProgram, client.recentLifts, now)?.lastWeek;
+      const last = plannedVsDone(client.assignedProgram, client.recentLifts, now, client.recentSessions)?.lastWeek;
       return (
         `Hi ${name}, I saw ${last?.done ?? 0} of ${last?.planned ?? client.daysPerWeek} program sessions logged last week. ` +
         `What got in the way? We can set this week up so it fits around everything else.`
@@ -429,7 +433,7 @@ export function buildAttentionItem(client: AttentionClientInput, now = new Date(
     checkInToken: client.checkInToken,
     phone: client.phone,
     checkInOverdue: signals.some(signal => ["no_first_checkin", "gone_quiet", "missed_streak"].includes(signal.code)),
-    plannedVsDone: plannedVsDone(client.assignedProgram, client.recentLifts, now),
+    plannedVsDone: plannedVsDone(client.assignedProgram, client.recentLifts, now, client.recentSessions),
     tier: tierFor(signals),
     score: signals.reduce((total, signal) => total + SEVERITY_SCORE[signal.severity], 0),
     signals,

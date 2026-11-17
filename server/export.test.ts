@@ -33,7 +33,8 @@ const data = {
     { id: 5, clientId: 1, submittedAt: at, answers: { energy: 2, sessionsCompleted: 3, sleep: 4, pain: "=HYPERLINK(\"http://evil\")", helpRequest: "Deadlift form" }, summary: "Tired week.", flag: "attention", flagReason: "Low energy", source: "form", isRead: true },
   ],
   bodyweights: [{ id: 1, clientId: 1, loggedOn: "2026-11-09", weightKg: 82.5, createdAt: at }],
-  lifts: [{ id: 2, clientId: 1, loggedOn: "2026-11-09", exercise: "Back squat", sets: 3, reps: 5, weightKg: 120, note: null, createdAt: at }],
+  lifts: [{ id: 2, clientId: 1, loggedOn: "2026-11-09", exercise: "Back squat", sets: 3, reps: 5, weightKg: 120, note: null, enteredBy: "coach", createdAt: at }],
+  sessions: [{ id: 4, clientId: 1, performedAt: new Date(2026, 10, 11, 12), name: "Day 2 · Lower", focus: "Lower", volumeKg: 0, status: "completed", source: "coach", programDayId: "d", note: "From WhatsApp" }],
   programs: [
     { id: 9, clientId: 1, title: "Block 1", summary: "Strength", coachNotes: "Watch knee", status: "assigned", shareToken: "SECRET-SHARE-TOKEN", createdAt: at, updatedAt: at, days: [{ id: "d", day: "Day 1", focus: "Lower", exercises: [{ id: "e", name: "Back squat", sets: 3, reps: "5", notes: "" }] }] },
   ],
@@ -54,7 +55,10 @@ describe("export files", () => {
       "program-exercises.csv",
       "programs.csv",
       "weekly-actions.csv",
+      "workout-sessions.csv",
     ]);
+    expect(files["workout-sessions.csv"]).toContain("1,Marcus Reid,2026-11-11,Day 2 · Lower,Lower,completed,d,From WhatsApp,logged by coach");
+    expect(files["lift-logs.csv"]).toContain("Back squat,3,5,120,,coach");
     expect(files["clients.csv"]).toContain("1,Marcus Reid,,'+447700900123,Build muscle,Intermediate,4,Gym,Knee,Back squat,2026-11-10,no");
     expect(files["program-exercises.csv"]).toContain("9,Marcus Reid,Day 1,Lower,Back squat,3,5,");
     expect(files["weekly-actions.csv"]).toContain("1,Marcus Reid,2026-11-09,done,Called,Low recovery,2026-11-10T09:30:00.000Z");

@@ -39,6 +39,7 @@ const client = (overrides: Partial<AttentionClientInput> = {}): AttentionClientI
   phone: null,
   assignedProgram: null,
   recentLifts: [],
+  recentSessions: [],
   daysPerWeek: 4,
   addedAt: daysAgo(60),
   missedCheckIns: 0,

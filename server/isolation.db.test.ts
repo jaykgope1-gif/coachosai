@@ -195,6 +195,32 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.listProgramTemplates(ids.coachA)).toEqual([]);
   });
 
+  it("lets the coach log for their client, never for another coach's, and the client can't change coach entries", async () => {
+    const day = today();
+    expect(await db.saveLiftAsCoach(ids.coachB, ids.clientA, null, { loggedOn: day, exercise: "Bench", sets: 1, reps: 1, weightKg: 1, note: null })).toBeNull();
+    expect(await db.upsertBodyweightAsCoach(ids.coachB, ids.clientA, { loggedOn: day, weightKg: 99 })).toBe(false);
+    expect(await db.saveSessionAsCoach(ids.coachB, ids.clientA, null, { performedOn: day, name: "X", focus: "", status: "completed", programDayId: null, note: null })).toBeNull();
+
+    const liftId = (await db.saveLiftAsCoach(ids.coachA, ids.clientA, null, { loggedOn: day, exercise: "Bench", sets: 3, reps: 5, weightKg: 60, note: "WhatsApp" }))!;
+    // The client's link can't edit or delete it.
+    expect(await db.updateClientLift(ids.clientA, liftId, { loggedOn: day, exercise: "Bench", sets: 3, reps: 5, weightKg: 200, note: null })).toBe(false);
+    expect(await db.deleteClientLog(ids.clientA, "lift", liftId)).toBe(false);
+    // Coach B can't edit it; coach A can, but not the client's own entry.
+    expect(await db.saveLiftAsCoach(ids.coachB, ids.clientA, liftId, { loggedOn: day, exercise: "Bench", sets: 3, reps: 5, weightKg: 1, note: null })).toBeNull();
+    expect(await db.saveLiftAsCoach(ids.coachA, ids.clientA, liftId, { loggedOn: day, exercise: "Bench", sets: 3, reps: 5, weightKg: 62.5, note: null })).toBe(liftId);
+    expect(await db.saveLiftAsCoach(ids.coachA, ids.clientA, ids.liftA, { loggedOn: day, exercise: "Squat", sets: 3, reps: 5, weightKg: 1, note: null })).toBeNull();
+
+    const sessionId = (await db.saveSessionAsCoach(ids.coachA, ids.clientA, null, { performedOn: day, name: "Day 1", focus: "F", status: "completed", programDayId: "d", note: null }))!;
+    const detail = (await db.getClientDetail(ids.coachA, ids.clientA))!;
+    const lift = detail.liftLogs.find(entry => entry.id === liftId)!;
+    expect(lift).toMatchObject({ weightKg: 62.5, enteredBy: "coach", editable: false });
+    expect(detail.sessions.find(session => session.id === sessionId)).toMatchObject({ source: "coach", programDayId: "d" });
+    expect(new Date(detail.sessions.find(session => session.id === sessionId)!.performedAt).toLocaleDateString("en-CA")).toBe(day);
+    expect(await db.deleteSessionAsCoach(ids.coachB, sessionId)).toBe(false);
+    expect(await db.deleteSessionAsCoach(ids.coachA, sessionId)).toBe(true);
+    expect(await db.deleteLogAsCoach(ids.coachA, "lift", liftId)).toBe(true);
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

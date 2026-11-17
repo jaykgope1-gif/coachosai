@@ -127,6 +127,7 @@ export type BodyweightLog = {
   createdAt: string;
   /** True while the client may still edit or delete it via their link. */
   editable: boolean;
+  enteredBy: "client" | "coach";
 };
 
 export type LiftLog = {
@@ -139,6 +140,7 @@ export type LiftLog = {
   note: string | null;
   createdAt: string;
   editable: boolean;
+  enteredBy: "client" | "coach";
 };
 
 export type ClientSummary = {
@@ -193,6 +195,9 @@ export type ClientDetail = ClientSummary & {
     focus: string;
     volumeKg: number;
     status: "completed" | "missed";
+    source: "sample" | "coach";
+    programDayId: string | null;
+    note: string | null;
   }[];
   checkIns: CheckInRecord[];
   notes: string;

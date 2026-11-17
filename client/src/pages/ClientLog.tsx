@@ -294,6 +294,7 @@ export default function ClientLog({ token }: { token: string }) {
                   <div className="truncate text-xs text-soft">
                     {shortDate(item.entry.loggedOn)}
                     {item.kind === "lift" && item.entry.note ? ` · ${item.entry.note}` : ""}
+                    {item.entry.enteredBy === "coach" ? " · added by your coach" : ""}
                   </div>
                 </div>
                 {item.entry.editable && (

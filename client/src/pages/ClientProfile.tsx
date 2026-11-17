@@ -1,6 +1,7 @@
 import { ProgressChart } from "@/components/coach/ProgressChart";
 import { ProgressPhotos } from "@/components/coach/ProgressPhotos";
 import { PlannedVsDone } from "@/components/coach/PlannedVsDone";
+import { LiftForm, SessionForm, WeighInForm } from "@/components/coach/CoachLogForms";
 import { ReminderButton } from "@/components/coach/ReminderButton";
 import { BETA_DATA_NOTICE } from "@shared/const";
 import { StatusPill } from "@/components/coach/StatusPill";
@@ -152,6 +153,8 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
   const [notes, setNotes] = useState("");
   const [notesDirty, setNotesDirty] = useState(false);
   const [editing, setEditing] = useState(false);
+  // Which coach log form is open: a weigh-in, a lift or a session, new (no id) or an edit.
+  const [logForm, setLogForm] = useState<{ kind: "weigh" | "lift" | "session"; id?: number } | null>(null);
   // Contact details are optional and hidden unless the coach chooses to show them.
   const [showContact, setShowContact] = useState(false);
   const [editForm, setEditForm] = useState({ name: "", email: "", phone: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "", focusLift: "" });
@@ -206,6 +209,14 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
     onSuccess: template => {
       void utils.templates.list.invalidate();
       toast.success(`Saved as template "${template.name}". Use it from the Program Builder for any client.`);
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const deleteSession = trpc.coachLogs.deleteSession.useMutation({
+    onSuccess: () => {
+      detailQuery.refetch();
+      toast.success("Session deleted.");
     },
     onError: error => toast.error(error.message),
   });
@@ -407,16 +418,39 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
           <Card
             title="Bodyweight log"
             icon={Scale}
-            action={<span className="text-xs text-soft">Logged by the client</span>}
+            action={
+              <button type="button" onClick={() => setLogForm({ kind: "weigh" })} className="text-xs font-semibold text-soft hover:text-foreground">
+                + Add weigh-in
+              </button>
+            }
           >
+            {logForm?.kind === "weigh" && (
+              <WeighInForm
+                key={logForm.id ?? "new"}
+                clientId={client.id}
+                existing={client.bodyweightLogs.find(entry => entry.id === logForm.id)}
+                onDone={() => {
+                  setLogForm(null);
+                  detailQuery.refetch();
+                }}
+              />
+            )}
             {client.bodyweightLogs.length === 0 ? (
               <p className="px-4 py-5 text-sm text-soft">No bodyweight logged yet.</p>
             ) : (
               <ul className="max-h-72 overflow-y-auto">
                 {client.bodyweightLogs.map(entry => (
                   <li key={entry.id} className="flex items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
-                    <span className="flex-1 text-sm">{shortDate(entry.loggedOn)}</span>
+                    <span className="flex-1 text-sm">
+                      {shortDate(entry.loggedOn)}
+                      {entry.enteredBy === "coach" && <span className="ml-2 text-[11px] text-soft">added by you</span>}
+                    </span>
                     <span className="tnum text-sm font-semibold">{entry.weightKg} kg</span>
+                    {entry.enteredBy === "coach" && (
+                      <button type="button" aria-label="Edit weigh-in" onClick={() => setLogForm({ kind: "weigh", id: entry.id })} className="rounded-lg p-1.5 text-soft hover:text-foreground">
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       aria-label="Delete bodyweight entry"
@@ -435,8 +469,24 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
           <Card
             title="Lift log"
             icon={Dumbbell}
-            action={<span className="text-xs text-soft">Logged by the client</span>}
+            action={
+              <button type="button" onClick={() => setLogForm({ kind: "lift" })} className="text-xs font-semibold text-soft hover:text-foreground">
+                + Add lift
+              </button>
+            }
           >
+            {logForm?.kind === "lift" && (
+              <LiftForm
+                key={logForm.id ?? "new"}
+                clientId={client.id}
+                focusLift={client.focusLift}
+                existing={client.liftLogs.find(entry => entry.id === logForm.id)}
+                onDone={() => {
+                  setLogForm(null);
+                  detailQuery.refetch();
+                }}
+              />
+            )}
             {client.liftLogs.length === 0 ? (
               <p className="px-4 py-5 text-sm text-soft">No lifts logged yet.</p>
             ) : (
@@ -448,11 +498,17 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                       <div className="truncate text-xs text-soft">
                         {shortDate(entry.loggedOn)}
                         {entry.note ? ` · ${entry.note}` : ""}
+                        {entry.enteredBy === "coach" ? " · added by you" : ""}
                       </div>
                     </div>
                     <span className="tnum shrink-0 text-sm font-semibold">
                       {entry.sets}×{entry.reps} @ {entry.weightKg} kg
                     </span>
+                    {entry.enteredBy === "coach" && (
+                      <button type="button" aria-label="Edit lift entry" onClick={() => setLogForm({ kind: "lift", id: entry.id })} className="rounded-lg p-1.5 text-soft hover:text-foreground">
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       aria-label="Delete lift entry"
@@ -473,8 +529,23 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
           <Card
             title="Workout history"
             icon={Dumbbell}
-            action={<span className="text-xs text-soft">Last 12 logged sessions</span>}
+            action={
+              <button type="button" onClick={() => setLogForm({ kind: "session" })} className="text-xs font-semibold text-soft hover:text-foreground">
+                + Add session
+              </button>
+            }
           >
+            {logForm?.kind === "session" && (
+              <SessionForm
+                key={logForm.id ?? "new"}
+                client={client}
+                existing={client.sessions.find(session => session.id === logForm.id)}
+                onDone={() => {
+                  setLogForm(null);
+                  detailQuery.refetch();
+                }}
+              />
+            )}
             {client.sessions.length === 0 ? (
               <p className="px-4 py-5 text-sm text-soft">No sessions logged yet.</p>
             ) : (
@@ -491,17 +562,37 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{session.name}</div>
-                      <div className="truncate text-xs text-soft">{session.focus}</div>
+                      <div className="truncate text-xs text-soft">
+                        {[session.source === "coach" ? "added by you" : session.focus, session.note].filter(Boolean).join(" · ")}
+                      </div>
                     </div>
                     <div className="shrink-0 text-right">
-                      <div className="tnum text-sm font-semibold">
-                        {session.volumeKg.toLocaleString()} kg
-                      </div>
+                      {session.volumeKg > 0 && (
+                        <div className="tnum text-sm font-semibold">
+                          {session.volumeKg.toLocaleString()} kg
+                        </div>
+                      )}
                       <div className="text-[11px] text-soft">
                         {shortDate(session.performedAt)}
                         {session.status === "missed" ? " · missed" : ""}
                       </div>
                     </div>
+                    {session.source === "coach" && (
+                      <span className="flex shrink-0 gap-0.5">
+                        <button type="button" aria-label="Edit session" onClick={() => setLogForm({ kind: "session", id: session.id })} className="rounded-lg p-1.5 text-soft hover:text-foreground">
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Delete session"
+                          disabled={deleteSession.isPending}
+                          onClick={() => window.confirm("Delete this session?") && deleteSession.mutate({ id: session.id })}
+                          className="rounded-lg p-1.5 text-soft hover:text-danger disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

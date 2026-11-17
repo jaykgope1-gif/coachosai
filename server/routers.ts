@@ -41,6 +41,7 @@ import {
   MAX_ENTRIES_PER_CLIENT_PER_DAY,
   bodyweightInputSchema,
   liftInputSchema,
+  logDate,
   sameExercise,
   shiftIsoDays,
   todayIso,
@@ -590,6 +591,72 @@ export const appRouter = router({
           throw new TRPCError({ code: "NOT_FOUND", message: "That entry is not on your roster." });
         }
         return { deleted: true } as const;
+      }),
+  }),
+
+  /** The coach records results for a client who sends them another way (e.g. WhatsApp). */
+  coachLogs: router({
+    saveBodyweight: protectedProcedure
+      .input(z.object({ clientId: z.number().int().positive(), entry: z.unknown() }))
+      .mutation(async ({ ctx, input }) => {
+        const entry = parseEntry(bodyweightInputSchema, input.entry);
+        if (!(await db.upsertBodyweightAsCoach(ctx.coach.id, input.clientId, entry))) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
+        }
+        return { success: true } as const;
+      }),
+
+    /** Adds a lift (id null) or edits one the coach entered earlier. */
+    saveLift: protectedProcedure
+      .input(z.object({ clientId: z.number().int().positive(), id: z.number().int().positive().nullable(), entry: z.unknown() }))
+      .mutation(async ({ ctx, input }) => {
+        const entry = parseEntry(liftInputSchema, input.entry);
+        const id = await db.saveLiftAsCoach(ctx.coach.id, input.clientId, input.id, entry);
+        if (id === null) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That entry can't be edited here: it isn't one you added, or the client isn't on your roster." });
+        }
+        return { id };
+      }),
+
+    /** Adds a workout session (id null) or edits one the coach logged earlier. */
+    saveSession: protectedProcedure
+      .input(
+        z.object({
+          clientId: z.number().int().positive(),
+          id: z.number().int().positive().nullable(),
+          entry: z.object({
+            performedOn: logDate,
+            name: z.string().trim().min(1, "Name the session.").max(160),
+            focus: z.string().trim().max(120).default(""),
+            status: z.enum(["completed", "missed"]),
+            programDayId: z.string().max(64).nullable().default(null),
+            note: z.string().trim().max(300).optional(),
+          }),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const client = await db.getClientRow(ctx.coach.id, input.clientId);
+        if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
+        const { programDayId } = input.entry;
+        if (programDayId && !(await db.getAssignedProgramDayIds(client.id)).includes(programDayId)) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "That program day isn't in their assigned program any more. Pick it again." });
+        }
+        const id = await db.saveSessionAsCoach(ctx.coach.id, client.id, input.id, {
+          ...input.entry,
+          programDayId: programDayId || null,
+          note: input.entry.note ? input.entry.note : null,
+        });
+        if (id === null) throw new TRPCError({ code: "NOT_FOUND", message: "Only sessions you logged can be edited." });
+        return { id };
+      }),
+
+    deleteSession: protectedProcedure
+      .input(z.object({ id: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        if (!(await db.deleteSessionAsCoach(ctx.coach.id, input.id))) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That session is not on your roster." });
+        }
+        return { success: true } as const;
       }),
   }),
 

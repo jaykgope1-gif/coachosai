@@ -10,6 +10,12 @@ vi.mock("./db", async importOriginal => ({
   renameProgramTemplate: vi.fn(async () => true),
   deleteProgramTemplate: vi.fn(async () => true),
   listProgramTemplates: vi.fn(async () => []),
+  getClientRow: vi.fn(),
+  getAssignedProgramDayIds: vi.fn(async () => ["d1", "d2"]),
+  saveSessionAsCoach: vi.fn(async () => 40),
+  saveLiftAsCoach: vi.fn(async () => 41),
+  upsertBodyweightAsCoach: vi.fn(async () => true),
+  deleteSessionAsCoach: vi.fn(async () => true),
 }));
 
 const db = await import("./db");
@@ -57,5 +63,30 @@ describe("program templates", () => {
     await expect(caller().templates.rename({ id: 6, name: "x" })).rejects.toMatchObject({ code: "NOT_FOUND" });
     vi.mocked(db.deleteProgramTemplate).mockResolvedValueOnce(false);
     await expect(caller().templates.delete({ id: 6 })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("coach logs for a client", () => {
+  const today = new Date().toLocaleDateString("en-CA");
+  beforeEach(() => {
+    vi.mocked(db.getClientRow).mockImplementation(async (_coachId, clientId) => (clientId === 3 ? ({ id: 3 } as never) : undefined));
+  });
+
+  it("records a weigh-in and a lift with the same checks as the client's own log", async () => {
+    await caller().coachLogs.saveBodyweight({ clientId: 3, entry: { loggedOn: today, weightKg: 81.26 } });
+    expect(db.upsertBodyweightAsCoach).toHaveBeenCalledWith(7, 3, { loggedOn: today, weightKg: 81.3 });
+    await expect(caller().coachLogs.saveBodyweight({ clientId: 3, entry: { loggedOn: today, weightKg: 900 } })).rejects.toMatchObject({ message: "Bodyweight must be between 25 and 300 kg." });
+    await caller().coachLogs.saveLift({ clientId: 3, id: null, entry: { loggedOn: today, exercise: "Back squat", sets: 3, reps: 5, weightKg: 100 } });
+    expect(db.saveLiftAsCoach).toHaveBeenCalledWith(7, 3, null, expect.objectContaining({ exercise: "Back squat", weightKg: 100 }));
+    vi.mocked(db.saveLiftAsCoach).mockResolvedValueOnce(null);
+    await expect(caller().coachLogs.saveLift({ clientId: 3, id: 99, entry: { loggedOn: today, exercise: "Back squat", sets: 3, reps: 5, weightKg: 100 } })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("logs a session against a real program day only", async () => {
+    await caller().coachLogs.saveSession({ clientId: 3, id: null, entry: { performedOn: today, name: "Day 2 · Lower", status: "completed", programDayId: "d2", note: " from WhatsApp " } });
+    expect(db.saveSessionAsCoach).toHaveBeenCalledWith(7, 3, null, { performedOn: today, name: "Day 2 · Lower", focus: "", status: "completed", programDayId: "d2", note: "from WhatsApp" });
+    await expect(caller().coachLogs.saveSession({ clientId: 3, id: null, entry: { performedOn: today, name: "X", status: "completed", programDayId: "gone" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(caller().coachLogs.saveSession({ clientId: 4, id: null, entry: { performedOn: today, name: "X", status: "missed" } })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(caller().coachLogs.saveSession({ clientId: 3, id: null, entry: { performedOn: "2001-01-01", name: "X", status: "missed" } })).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });
