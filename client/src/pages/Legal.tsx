@@ -112,6 +112,15 @@ export function PrivacyPage() {
       </section>
 
       <section>
+        <h2>Joining the beta from our website</h2>
+        <p>
+          If you use "Join the beta", we keep your email address, the first name you give (optional), when you signed up and
+          that you agreed to be emailed about the beta. Only the founder sees the list. We use it only to invite you to the beta;
+          email us to be removed.
+        </p>
+      </section>
+
+      <section>
         <h2>Password reset emails</h2>
         <p>
           If you use "Forgot password?", we send your coach account email address and a one-time link to our email provider,

@@ -326,6 +326,19 @@ export const attentionActions = mysqlTable(
 );
 
 /**
+ * People who asked to join the beta from the landing page. Only the founder
+ * (admin) can see them. One row per email; asking again changes nothing.
+ */
+export const betaSignups = mysqlTable("betaSignups", {
+  id: int("id").autoincrement().primaryKey(),
+  email: varchar("email", { length: 320 }).notNull().unique(),
+  name: varchar("name", { length: 160 }),
+  /** The consent wording they agreed to, by version. */
+  consentVersion: varchar("consentVersion", { length: 40 }).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+/**
  * "Forgot password?" links. Only a SHA-256 hash of the token is stored; a
  * link works once, for 30 minutes, and asking again replaces older links.
  */

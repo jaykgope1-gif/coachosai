@@ -19,6 +19,7 @@ import {
   programs,
   programTemplates,
   passwordResets,
+  betaSignups,
   progressPhotos,
   revokedSessions,
   workoutSessions,
@@ -1554,6 +1555,30 @@ export async function markClientCheckInsRead(coachId: number, clientId: number, 
     .update(checkIns)
     .set({ isRead: true })
     .where(and(eq(checkIns.clientId, clientId), eq(checkIns.isRead, false), lte(checkIns.id, upToId)));
+}
+
+/* ------------------------------------------------------------- beta signups */
+
+/** Saves a landing-page signup; the same email again changes nothing. */
+export async function addBetaSignup(input: { email: string; name: string | null; consentVersion: string }): Promise<void> {
+  const db = await requireDb();
+  await db
+    .insert(betaSignups)
+    .values({ email: input.email.trim().toLowerCase(), name: input.name, consentVersion: input.consentVersion })
+    .onDuplicateKeyUpdate({ set: { id: sql`id` } });
+}
+
+export async function listBetaSignups() {
+  const db = await requireDb();
+  return db.select().from(betaSignups).orderBy(desc(betaSignups.createdAt), desc(betaSignups.id)).limit(1000);
+}
+
+export async function deleteBetaSignup(id: number): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db.select({ id: betaSignups.id }).from(betaSignups).where(eq(betaSignups.id, id)).limit(1);
+  if (rows.length === 0) return false;
+  await db.delete(betaSignups).where(eq(betaSignups.id, id));
+  return true;
 }
 
 /* --------------------------------------------------------- password resets */

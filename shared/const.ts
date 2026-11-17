@@ -28,3 +28,7 @@ export const BETA_DATA_NOTICE =
   "Beta: please use first names or initials only. Keep injury notes to what matters for training (e.g. \"sore left knee\"): no diagnoses, medication, phone numbers, emails or ID numbers.";
 export const CHECKIN_CONSENT_TEXT = "Your coach will see these answers.";
 export const APP_VERSION = "1.0.0-beta";
+
+/** Consent wording on the landing page's "Join the beta" form; bump the version when it changes. */
+export const BETA_SIGNUP_CONSENT_VERSION = "2026-11-17-v1";
+export const BETA_SIGNUP_CONSENT_TEXT = "Email me about the CoachOS AI beta. No spam; ask us to remove you any time.";

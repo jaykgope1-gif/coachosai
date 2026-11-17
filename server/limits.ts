@@ -16,7 +16,8 @@ export type LimitKind =
   | "export"
   | "passwordResetRequest"
   | "passwordResetEmail"
-  | "passwordResetSubmit";
+  | "passwordResetSubmit"
+  | "betaSignup";
 
 type Bucket = { count: number; resetAt: number };
 
@@ -33,6 +34,7 @@ const WINDOW_MS: Record<LimitKind, number> = {
   passwordResetRequest: 15 * 60 * 1000,
   passwordResetEmail: 60 * 60 * 1000,
   passwordResetSubmit: 15 * 60 * 1000,
+  betaSignup: 60 * 60 * 1000,
 };
 
 const MAX: Record<LimitKind, number> = {
@@ -48,6 +50,7 @@ const MAX: Record<LimitKind, number> = {
   passwordResetRequest: 5,
   passwordResetEmail: 3,
   passwordResetSubmit: 10,
+  betaSignup: 5,
 };
 
 const buckets = new Map<string, Bucket>();
@@ -122,4 +125,5 @@ export const limitDescription = {
   passwordResetRequest: `${MAX.passwordResetRequest} "forgot password" requests per IP per 15 minutes`,
   passwordResetEmail: `${MAX.passwordResetEmail} reset emails per address per hour (extra requests are silently dropped)`,
   passwordResetSubmit: `${MAX.passwordResetSubmit} new-password attempts per IP per 15 minutes`,
+  betaSignup: `${MAX.betaSignup} beta sign-ups per IP per hour`,
 } as const;

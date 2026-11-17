@@ -6,6 +6,8 @@ import AdminAiUsage from "@/pages/AdminAiUsage";
 import AdminCoaches from "@/pages/AdminCoaches";
 import AdminFeedback from "@/pages/AdminFeedback";
 import AdminInvites from "@/pages/AdminInvites";
+import AdminSignups from "@/pages/AdminSignups";
+import Landing from "@/pages/Landing";
 import CheckIns from "@/pages/CheckIns";
 import CheckInFormEditor from "@/pages/CheckInFormEditor";
 import ClientCheckIn from "@/pages/ClientCheckIn";
@@ -72,13 +74,14 @@ function Root() {
   const [, navigate] = useLocation();
 
   useEffect(() => {
-    if (loading || error) return;
-    navigate(coach ? "/this-week" : "/login", { replace: true });
+    // Logged-in coaches go straight to This week; everyone else sees the landing page.
+    if (!loading && !error && coach) navigate("/this-week", { replace: true });
   }, [coach, loading, error, navigate]);
 
   if (!loading && error) {
     return <ConnectionProblem message={error.message} onRetry={() => void refresh()} />;
   }
+  if (!loading && !coach) return <Landing />;
 
   return (
     <div className="flex min-h-dvh items-center justify-center">
@@ -151,6 +154,11 @@ function Router() {
       <Route path="/admin/invites">
         <Protected>
           <AdminInvites />
+        </Protected>
+      </Route>
+      <Route path="/admin/signups">
+        <Protected>
+          <AdminSignups />
         </Protected>
       </Route>
       <Route path="/admin/feedback">

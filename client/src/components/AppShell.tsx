@@ -4,7 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@shared/const";
 import { LegalLinks } from "./LegalLinks";
-import { CalendarCheck, FileText, Gauge, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, UsersRound, Wand2, X } from "lucide-react";
+import { CalendarCheck, FileText, Mail, Gauge, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, UsersRound, Wand2, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -48,6 +48,7 @@ const NAV = [
 
 const ADMIN_NAV = [
   { href: "/admin/invites", label: "Beta invites", icon: ShieldCheck },
+  { href: "/admin/signups", label: "Beta sign-ups", icon: Mail },
   { href: "/admin/feedback", label: "Tester feedback", icon: FileText },
   { href: "/admin/coaches", label: "Coaches", icon: UsersRound },
   { href: "/admin/ai-usage", label: "AI usage", icon: Gauge },

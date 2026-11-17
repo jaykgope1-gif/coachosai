@@ -261,6 +261,17 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     await db.deleteProgramTemplate(ids.coachA, mine.id);
   });
 
+  it("stores a beta sign-up once, lower-cased, and removes it on request", async () => {
+    const email = `Join-${Date.now()}@Example.test`;
+    await db.addBetaSignup({ email, name: "Sam", consentVersion: "v1" });
+    await db.addBetaSignup({ email: email.toLowerCase(), name: "Other", consentVersion: "v2" });
+    const mine = (await db.listBetaSignups()).filter(row => row.email === email.toLowerCase());
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ name: "Sam", consentVersion: "v1" });
+    expect(await db.deleteBetaSignup(mine[0].id)).toBe(true);
+    expect(await db.deleteBetaSignup(mine[0].id)).toBe(false);
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

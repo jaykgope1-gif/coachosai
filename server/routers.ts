@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
+import { BETA_SIGNUP_CONSENT_VERSION, SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -448,6 +448,27 @@ export const appRouter = router({
       }),
   }),
 
+  /** Landing page "Join the beta". Always the same answer, so nobody can test which emails are listed. */
+  betaSignup: router({
+    join: publicProcedure
+      .input(
+        z.object({
+          email: z.string().trim().email("Please enter a valid email address.").max(320),
+          name: z.string().trim().max(160).optional(),
+          consent: z.literal(true),
+          website: z.string().max(200).optional().default(""),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        limited("betaSignup", ctx.req);
+        // A filled-in hidden field means a bot: answer as usual, save nothing.
+        if (!input.website) {
+          await db.addBetaSignup({ email: input.email, name: input.name ? input.name : null, consentVersion: BETA_SIGNUP_CONSENT_VERSION });
+        }
+        return { joined: true } as const;
+      }),
+  }),
+
   feedback: router({
     create: protectedProcedure
       .input(
@@ -494,6 +515,19 @@ export const appRouter = router({
         .mutation(async ({ input }) => ({ revoked: await db.revokeBetaInvite(input.code) })),
     }),
     feedback: adminProcedure.query(() => db.listFeedback()),
+
+    betaSignups: router({
+      list: adminProcedure.query(async () =>
+        (await db.listBetaSignups()).map(row => ({ id: row.id, email: row.email, name: row.name, createdAt: new Date(row.createdAt).toISOString() }))
+      ),
+      /** For "please remove me" requests. */
+      delete: adminProcedure
+        .input(z.object({ id: z.number().int().positive() }))
+        .mutation(async ({ input }) => {
+          if (!(await db.deleteBetaSignup(input.id))) throw new TRPCError({ code: "NOT_FOUND", message: "That sign-up was already removed." });
+          return { success: true } as const;
+        }),
+    }),
 
     /**
      * Daily AI requests and tokens for the last 30 days, with a cost estimate
