@@ -1,3 +1,5 @@
+import type { PlannedVsDone } from "./coach";
+
 /**
  * The weekly attention queue ("This week"): which clients need the coach this
  * week, why (the evidence), and what to do. Shared by the server and the
@@ -23,7 +25,8 @@ export type SignalCode =
   | "unread_checkin"
   | "no_program"
   | "program_stale"
-  | "logging_stopped";
+  | "logging_stopped"
+  | "planned_missed";
 
 export type AttentionSignal = {
   code: SignalCode;
@@ -79,6 +82,12 @@ export type AttentionItem = {
   isSample: boolean;
   /** Private token behind the client's check-in and log links (coach-only data). */
   checkInToken: string;
+  /** International phone number for the WhatsApp reminder, or null (coach-only data). */
+  phone: string | null;
+  /** True when their check-in is overdue (or never sent): offer a reminder. */
+  checkInOverdue: boolean;
+  /** Assigned program against logged sessions; null without an assigned program. */
+  plannedVsDone: PlannedVsDone | null;
   tier: AttentionTier;
   /** Higher = more pressing; the queue is sorted by this. */
   score: number;

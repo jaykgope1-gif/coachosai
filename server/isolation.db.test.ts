@@ -152,6 +152,34 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.listAttentionActions(ids.coachA, week)).toEqual([]);
   });
 
+  it("exports only the coach's own data, and imports only into their roster", async () => {
+    const exportA = await db.getExportData(ids.coachA);
+    const exportB = await db.getExportData(ids.coachB);
+    expect(exportA.clients.map(c => c.id)).toContain(ids.clientA);
+    expect(exportA.lifts.map(l => l.clientId)).toEqual([ids.clientA]);
+    expect(exportA.programs.map(p => p.id)).toEqual([ids.programA]);
+    const json = JSON.stringify(exportB);
+    expect(exportB.clients.map(c => c.id)).not.toContain(ids.clientA);
+    expect(json).not.toContain("A's private notes");
+    expect(exportB.checkIns.some(c => c.clientId === ids.clientA)).toBe(false);
+
+    const base = { goal: "Strength", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "Gym", injuriesNotes: "", email: "" };
+    expect(await db.createClients(ids.coachB, [{ ...base, name: "Imp One", phone: "+447700900123" }, { ...base, name: "Imp Two", phone: null }])).toBe(2);
+    const roster = await db.listClients(ids.coachB);
+    expect(roster.map(c => c.name)).toEqual(expect.arrayContaining(["Imp One", "Imp Two"]));
+    expect((await db.listClients(ids.coachA)).some(c => c.name.startsWith("Imp "))).toBe(false);
+    const imported = roster.find(c => c.name === "Imp One")!;
+    expect((await db.getClientDetail(ids.coachB, imported.id))?.phone).toBe("+447700900123");
+  });
+
+  it("loads the assigned program and recent lifts for planned vs done", async () => {
+    const [alice] = await db.getAttentionRoster(ids.coachA, ids.clientA);
+    expect(alice.assignedProgram?.days[0].exercises[0].name).toBe("Squat");
+    expect(alice.recentLifts).toEqual([{ loggedOn: today(), exercise: "Squat" }]);
+    const detail = (await db.getClientDetail(ids.coachA, ids.clientA))!;
+    expect(detail.plannedVsDone?.thisWeek.done).toBe(1);
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

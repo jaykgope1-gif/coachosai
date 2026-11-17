@@ -21,6 +21,14 @@
 - [x] **Nothing slips through**: any pain text other than a clear "none" is flagged; "no program assigned" shows for every client.
 - [x] **Fewer false alarms**: "nothing specific" help requests no longer flag.
 
+## Phase 2: core coach features
+
+- [x] **Planned vs done**: assigned program against logged lifts, last week and this week so far, on This week cards and the client profile; "Missed program days" signal for clients who log.
+- [x] **CSV import**: template download, preview with per-row errors and warnings, adds only valid rows (checked again on the server).
+- [x] **Export all data**: zip of CSVs (clients, check-ins, logs, programs, program exercises, notes, weekly actions), no link tokens, formula-safe.
+- [x] **WhatsApp reminder**: optional phone (international form); overdue check-ins get "Remind on WhatsApp" (wa.me, coach presses send) or "Copy message".
+- [x] **Contact details optional**: email and phone never required on add, edit or import; hidden until the coach chooses to show them.
+
 ## Hardening outcomes
 
 - [x] **P0 rate limits**: all program-generation, check-in-summary/regeneration, demo-login, login, public-form-read and public-form-submit paths are limited by coach/IP or token/IP, with a friendly `TOO_MANY_REQUESTS` message; the demo is capped at 20 entries/IP/day. Limiter is single-container in-memory and is not yet distributed.

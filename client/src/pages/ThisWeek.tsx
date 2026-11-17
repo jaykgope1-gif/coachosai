@@ -1,3 +1,5 @@
+import { PlannedVsDone } from "@/components/coach/PlannedVsDone";
+import { ReminderButton } from "@/components/coach/ReminderButton";
 import { initials } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -110,9 +112,7 @@ function QueueCard({ item, onChanged }: { item: AttentionItem; onChanged: () => 
   const secondary =
     item.action.kind === "build_program" || item.action.kind === "review_program"
       ? { label: item.action.kind === "build_program" ? "Build program" : "Open program builder", onClick: () => navigate(programHref) }
-      : item.action.kind === "resend_checkin"
-        ? { label: "Copy check-in link", onClick: () => copy(`${window.location.origin}/check-in/${item.checkInToken}`, "Check-in link copied.") }
-        : null;
+      : null;
 
   return (
     <article className={cn("card-surface animate-rise overflow-hidden border-l-4", style.border)}>
@@ -153,6 +153,12 @@ function QueueCard({ item, onChanged }: { item: AttentionItem; onChanged: () => 
                 </li>
               )}
             </ul>
+            {item.plannedVsDone && (
+              <div className="mt-3 rounded-lg border border-border bg-white/3 px-3 py-2">
+                <div className="label-caps mb-1">Program vs logged</div>
+                <PlannedVsDone data={item.plannedVsDone} compact />
+              </div>
+            )}
           </div>
         </div>
 
@@ -176,6 +182,9 @@ function QueueCard({ item, onChanged }: { item: AttentionItem; onChanged: () => 
               <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", showMessage && "rotate-180")} />
               Suggested message
             </button>
+            {item.checkInOverdue && (
+              <ReminderButton clientName={item.clientName} phone={item.phone} checkInToken={item.checkInToken} />
+            )}
             {secondary && (
               <button
                 type="button"

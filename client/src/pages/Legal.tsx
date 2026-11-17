@@ -59,7 +59,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Client details entered by coaches:</strong> first name or initials (we ask coaches not to use full names),
-            an optional email, goal, experience level, sessions per week, equipment, and injury notes.
+            an optional email and phone number, goal, experience level, sessions per week, equipment, and injury notes. A phone
+            number is only used to open WhatsApp on the coach's own device with a reminder ready; CoachOS never sends messages itself.
           </li>
           <li>
             <strong>Check-ins:</strong> the client's answers (energy, sleep, sessions completed, pain or niggles, what they want
@@ -91,12 +92,12 @@ export function PrivacyPage() {
 
       <section>
         <h2>What is sent to Google Gemini (our AI provider)</h2>
-        <p>To write program drafts and check-in summaries, we send Google's Gemini service:</p>
+        <p>To write program drafts, check-in summaries and suggested messages, we send Google's Gemini service:</p>
         <ul>
-          <li>the client's <strong>initials</strong> only (never their name or email),</li>
+          <li>the client's <strong>initials</strong> only (never their name, email or phone number),</li>
           <li>their goal, experience level, sessions per week, equipment and injury notes,</li>
           <li>any extra instructions the coach types for a program, and</li>
-          <li>the client's <strong>check-in answers</strong>.</li>
+          <li>the client's <strong>check-in answers</strong>, and the reasons they appear in "This week".</li>
         </ul>
         <p className="mt-2">
           Notes and answers are sent as written, so anything typed into them (including a name) reaches Google. That's one more
@@ -155,7 +156,8 @@ export function PrivacyPage() {
       <section>
         <h2>Your rights and contact</h2>
         <p>
-          You can ask to see, correct or delete your data by emailing <Mail />. [Add the rights, legal basis and authority
+          Coaches can download all their data at any time (Account settings → Export all your data). You can ask to see,
+          correct or delete your data by emailing <Mail />. [Add the rights, legal basis and authority
           contact that apply where the operator and users are based.]
         </p>
       </section>

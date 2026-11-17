@@ -10,6 +10,7 @@ import { coachFromRequest } from "./context";
 import { pingDb } from "../db";
 import { alertSafe, errorMessage, logTrpcError, sendAlert } from "./errorLog";
 import { registerPhotoRoutes } from "../photoRoutes";
+import { registerExportRoutes } from "../exportRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
 import { parseTrustProxy } from "../limits";
 
@@ -71,6 +72,7 @@ async function startServer() {
 
   // Progress photos: raw image upload and (local storage only) signed file links.
   registerPhotoRoutes(app);
+  registerExportRoutes(app);
 
   app.use(
     "/api/trpc",

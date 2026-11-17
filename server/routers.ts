@@ -22,6 +22,7 @@ import { enforceLimit, requestIp } from "./limits";
 import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
 import { ruleFlagReasons } from "./checkInRules";
+import { MAX_IMPORT_ROWS, normalizePhone, validateClientRow } from "@shared/clientData";
 import {
   CHECK_IN_LINK_PLACEHOLDER,
   LOG_LINK_PLACEHOLDER,
@@ -64,9 +65,26 @@ const programInputSchema = z.object({
   instructions: z.string().max(1000).optional(),
 });
 
+/** Optional phone: international form, normalised ("+44 7700-900123" -> "+447700900123"), or null. */
+const phoneSchema = z
+  .string()
+  .max(40)
+  .optional()
+  .default("")
+  .transform((value, ctx) => {
+    const result = normalizePhone(value);
+    if (!result.ok) {
+      ctx.addIssue({ code: "custom", message: result.error });
+      return z.NEVER;
+    }
+    return result.value;
+  });
+
 const clientInputSchema = z.object({
   name: z.string().min(2).max(160),
-  email: z.union([z.literal(""), z.string().email().max(320)]),
+  // Contact details are optional: never required to add or edit a client.
+  email: z.union([z.literal(""), z.string().trim().email().max(320)]).optional().default(""),
+  phone: phoneSchema,
   goal: z.string().min(2).max(160),
   experienceLevel: z.string().min(2).max(40),
   daysPerWeek: z.number().int().min(1).max(7),
@@ -483,6 +501,32 @@ export const appRouter = router({
         if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
         await db.updateClient(ctx.coach.id, input.clientId, input.data);
         return { success: true } as const;
+      }),
+
+    /**
+     * Adds clients from a CSV the coach previewed in the browser. Every row is
+     * checked again here with the same rules; any problem rejects the whole
+     * import, so a coach never ends up with half a file.
+     */
+    importMany: protectedProcedure
+      .input(
+        z.object({
+          rows: z
+            .array(z.partialRecord(z.enum(["name", "goal", "experienceLevel", "daysPerWeek", "email", "phone", "equipment", "injuriesNotes"]), z.string().max(2000)))
+            .min(1)
+            .max(MAX_IMPORT_ROWS),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const values = [];
+        for (const [index, raw] of input.rows.entries()) {
+          const checked = validateClientRow(raw);
+          if (!checked.values) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `Row ${index + 2}: ${checked.errors[0]}` });
+          }
+          values.push(checked.values);
+        }
+        return { added: await db.createClients(ctx.coach.id, values) };
       }),
 
     startFresh: protectedProcedure.mutation(async ({ ctx }) => {

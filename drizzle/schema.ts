@@ -90,6 +90,8 @@ export const clients = mysqlTable("clients", {
   coachId: int("coachId").notNull(),
   name: varchar("name", { length: 160 }).notNull(),
   email: varchar("email", { length: 320 }),
+  /** Optional, international form ("+447700900123"), for WhatsApp reminders the coach sends themselves. */
+  phone: varchar("phone", { length: 20 }),
   goal: varchar("goal", { length: 160 }).notNull(),
   experienceLevel: varchar("experienceLevel", { length: 40 }).notNull(),
   daysPerWeek: int("daysPerWeek").notNull(),

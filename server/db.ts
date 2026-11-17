@@ -30,7 +30,8 @@ import {
   toDateOnly,
 } from "../drizzle/schema";
 import type { AttentionHistoryEntry, AttentionOutcome } from "@shared/attention";
-import type { AttentionActionInput, AttentionClientInput } from "./attention";
+import { FIRST_CHECK_IN_NUDGE_DAYS, OVERDUE_DAYS, type AttentionActionInput, type AttentionClientInput } from "./attention";
+import { plannedVsDone } from "./plannedVsDone";
 import type {
   BodyweightLog,
   LiftLog,
@@ -536,8 +537,15 @@ export async function getClientDetail(
   const assigned = programRows.find(p => p.status === "assigned") ?? null;
   const draft = programRows.find(p => p.status === "draft") ?? null;
 
+  const sinceAdded = daysSince(row.startedOn) ?? 0;
   return {
     ...summary,
+    phone: row.phone,
+    checkInOverdue:
+      summary.daysSinceCheckIn === null ? sinceAdded >= FIRST_CHECK_IN_NUDGE_DAYS : summary.daysSinceCheckIn >= OVERDUE_DAYS,
+    plannedVsDone: assigned
+      ? plannedVsDone({ days: assigned.days, assignedAt: new Date(assigned.createdAt) }, logs.lifts)
+      : null,
     equipment: row.equipment,
     injuriesNotes: row.injuriesNotes,
     startWeightKg: row.startWeightKg,
@@ -577,6 +585,7 @@ export async function getClientDetail(
 export type ClientInput = {
   name: string;
   email: string;
+  phone: string | null;
   goal: string;
   experienceLevel: string;
   daysPerWeek: number;
@@ -587,7 +596,25 @@ export type ClientInput = {
 
 export async function createClient(coachId: number, input: ClientInput): Promise<number> {
   const db = await requireDb();
-  const [result] = await db.insert(clients).values({
+  const [result] = await db.insert(clients).values(newClientRow(coachId, input)).$returningId();
+  await db.insert(coachNotes).values({ clientId: result.id, body: "" });
+  return result.id;
+}
+
+/** Adds several clients at once (CSV import): all of them, or none if anything fails. */
+export async function createClients(coachId: number, inputs: ClientInput[]): Promise<number> {
+  const db = await requireDb();
+  await db.transaction(async tx => {
+    for (const input of inputs) {
+      const [result] = await tx.insert(clients).values(newClientRow(coachId, input)).$returningId();
+      await tx.insert(coachNotes).values({ clientId: result.id, body: "" });
+    }
+  });
+  return inputs.length;
+}
+
+function newClientRow(coachId: number, input: ClientInput) {
+  return {
     coachId,
     ...input,
     email: input.email.trim() || null,
@@ -601,14 +628,15 @@ export async function createClient(coachId: number, input: ClientInput): Promise
     checkInToken: nanoid(24),
     checkInRevokedAt: null,
     isSample: false,
-  }).$returningId();
-  await db.insert(coachNotes).values({ clientId: result.id, body: "" });
-  return result.id;
+  };
 }
 
 export async function updateClient(coachId: number, clientId: number, input: ClientInput): Promise<void> {
   const db = await requireDb();
-  await db.update(clients).set({ ...input, email: input.email.trim() || null }).where(and(eq(clients.id, clientId), eq(clients.coachId, coachId)));
+  await db
+    .update(clients)
+    .set({ ...input, email: input.email.trim() || null, phone: input.phone || null })
+    .where(and(eq(clients.id, clientId), eq(clients.coachId, coachId)));
 }
 
 export async function rotateCheckInToken(coachId: number, clientId: number): Promise<string | null> {
@@ -1215,7 +1243,8 @@ export async function getAttentionRoster(coachId: number, onlyClientId?: number)
   if (rows.length === 0) return [];
   const ids = rows.map(row => row.id);
 
-  const [checkInRows, programRows, weightDays, liftDays] = await Promise.all([
+  const liftsSince = shiftIsoDays(todayIso(), -35);
+  const [checkInRows, programRows, weightDays, liftDays, recentLiftRows] = await Promise.all([
     db
       .select({
         id: checkIns.id,
@@ -1230,7 +1259,7 @@ export async function getAttentionRoster(coachId: number, onlyClientId?: number)
       .where(inArray(checkIns.clientId, ids))
       .orderBy(desc(checkIns.submittedAt), desc(checkIns.id)),
     db
-      .select({ clientId: programs.clientId, updatedAt: programs.updatedAt })
+      .select({ clientId: programs.clientId, updatedAt: programs.updatedAt, createdAt: programs.createdAt, days: programs.days })
       .from(programs)
       .where(and(inArray(programs.clientId, ids), eq(programs.status, "assigned"))),
     db
@@ -1243,6 +1272,10 @@ export async function getAttentionRoster(coachId: number, onlyClientId?: number)
       .from(liftLogs)
       .where(inArray(liftLogs.clientId, ids))
       .groupBy(liftLogs.clientId),
+    db
+      .select({ clientId: liftLogs.clientId, loggedOn: liftLogs.loggedOn, exercise: liftLogs.exercise })
+      .from(liftLogs)
+      .where(and(inArray(liftLogs.clientId, ids), gte(liftLogs.loggedOn, liftsSince))),
   ]);
 
   const byClient = new Map<number, AttentionClientInput>();
@@ -1252,11 +1285,14 @@ export async function getAttentionRoster(coachId: number, onlyClientId?: number)
       name: row.name,
       isSample: row.isSample,
       checkInToken: row.checkInToken,
+      phone: row.phone,
       daysPerWeek: row.daysPerWeek,
       addedAt: new Date(row.startedOn),
       missedCheckIns: row.missedCheckIns,
       checkIns: [],
       assignedProgramUpdatedAt: null,
+      assignedProgram: null,
+      recentLifts: [],
       lastLoggedOn: null,
     });
   }
@@ -1270,8 +1306,10 @@ export async function getAttentionRoster(coachId: number, onlyClientId?: number)
     const updated = new Date(row.updatedAt);
     if (entry && (!entry.assignedProgramUpdatedAt || updated > entry.assignedProgramUpdatedAt)) {
       entry.assignedProgramUpdatedAt = updated;
+      entry.assignedProgram = { days: row.days, assignedAt: new Date(row.createdAt) };
     }
   }
+  for (const row of recentLiftRows) byClient.get(row.clientId)?.recentLifts.push({ loggedOn: row.loggedOn, exercise: row.exercise });
   for (const row of [...weightDays, ...liftDays]) {
     const entry = byClient.get(row.clientId);
     if (entry && row.day && (!entry.lastLoggedOn || row.day > entry.lastLoggedOn)) entry.lastLoggedOn = row.day;
@@ -1371,6 +1409,41 @@ export async function markClientCheckInsRead(coachId: number, clientId: number, 
     .set({ isRead: true })
     .where(and(eq(checkIns.clientId, clientId), eq(checkIns.isRead, false), lte(checkIns.id, upToId)));
 }
+
+/* -------------------------------------------------------------------- export */
+
+/** Everything a coach owns, for "Export all data". Only this coach's clients and their rows. */
+export async function getExportData(coachId: number) {
+  const db = await requireDb();
+  const clientRows = await db.select().from(clients).where(eq(clients.coachId, coachId)).orderBy(clients.name);
+  const ids = clientRows.map(row => row.id);
+  if (ids.length === 0) {
+    return { clients: clientRows, checkIns: [], bodyweights: [], lifts: [], programs: [], notes: [], actions: [] };
+  }
+  const [checkInRows, bodyweightRows, liftRows, programRows, noteRows, actionRows] = await Promise.all([
+    db.select().from(checkIns).where(inArray(checkIns.clientId, ids)).orderBy(checkIns.clientId, checkIns.submittedAt),
+    db.select().from(bodyweightLogs).where(inArray(bodyweightLogs.clientId, ids)).orderBy(bodyweightLogs.clientId, bodyweightLogs.loggedOn),
+    db.select().from(liftLogs).where(inArray(liftLogs.clientId, ids)).orderBy(liftLogs.clientId, liftLogs.loggedOn, liftLogs.id),
+    db.select().from(programs).where(inArray(programs.clientId, ids)).orderBy(programs.clientId, programs.createdAt),
+    db.select().from(coachNotes).where(inArray(coachNotes.clientId, ids)),
+    db
+      .select()
+      .from(attentionActions)
+      .where(and(eq(attentionActions.coachId, coachId), inArray(attentionActions.clientId, ids)))
+      .orderBy(attentionActions.clientId, attentionActions.createdAt),
+  ]);
+  return {
+    clients: clientRows,
+    checkIns: checkInRows,
+    bodyweights: bodyweightRows,
+    lifts: liftRows,
+    programs: programRows,
+    notes: noteRows,
+    actions: actionRows,
+  };
+}
+
+export type ExportData = Awaited<ReturnType<typeof getExportData>>;
 
 /* ------------------------------------------------------------------ deletion */
 

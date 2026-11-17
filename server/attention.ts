@@ -8,9 +8,11 @@ import type {
   SuggestedAction,
   WeeklyQueue,
 } from "@shared/attention";
-import type { CheckInAnswers, CheckInFlag } from "@shared/coach";
+import type { CheckInAnswers, CheckInFlag, ProgramDay } from "@shared/coach";
+import { plannedVsDone, type LoggedLift } from "./plannedVsDone";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { asksForHelp, reportsPain } from "./checkInRules";
+import { weekStartIso } from "./logs";
 
 /**
  * The "This week" attention queue: plain, explainable rules over each client's
@@ -59,6 +61,7 @@ const ACTION_PRIORITY: SignalCode[] = [
   "program_stale",
   "logging_stopped",
 ];
+ACTION_PRIORITY.splice(ACTION_PRIORITY.indexOf("low_adherence") + 1, 0, "planned_missed");
 
 export type AttentionCheckIn = {
   id: number;
@@ -74,6 +77,7 @@ export type AttentionClientInput = {
   name: string;
   isSample: boolean;
   checkInToken: string;
+  phone: string | null;
   daysPerWeek: number;
   /** When the client was added (startedOn). */
   addedAt: Date;
@@ -83,6 +87,10 @@ export type AttentionClientInput = {
   checkIns: AttentionCheckIn[];
   /** Last update of the client's assigned program, or null when none is assigned. */
   assignedProgramUpdatedAt: Date | null;
+  /** The assigned program's days and when it was created, for planned vs done. */
+  assignedProgram: { days: ProgramDay[]; assignedAt: Date } | null;
+  /** Lifts logged in the last five weeks or so (planned vs done, and whether they log at all). */
+  recentLifts: LoggedLift[];
   /** Most recent day the client logged anything (YYYY-MM-DD), or null. */
   lastLoggedOn: string | null;
 };
@@ -97,25 +105,7 @@ export type AttentionActionInput = {
 
 /* ------------------------------------------------------------------ dates */
 
-function isoDay(date: Date): string {
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${date.getFullYear()}-${month}-${day}`;
-}
-
-/** Monday of the week containing `now`, as YYYY-MM-DD in the server's time zone. */
-export function weekStartIso(now = new Date()): string {
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const sinceMonday = (monday.getDay() + 6) % 7;
-  monday.setDate(monday.getDate() - sinceMonday);
-  return isoDay(monday);
-}
-
-/** Midnight at the start of that Monday, server time. */
-export function weekStartDate(now = new Date()): Date {
-  const [year, month, day] = weekStartIso(now).split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
+export { weekStartIso };
 
 function daysBetween(from: Date, now: Date): number {
   return Math.max(0, Math.floor((now.getTime() - from.getTime()) / DAY_MS));
@@ -188,6 +178,21 @@ export function clientSignals(client: AttentionClientInput, now = new Date()): A
   }
 
   signals.push(...programAndLogSignals(client, added, now));
+
+  // The program against the client's own logs. Only for clients who log, and
+  // not when the check-in already reported missed sessions.
+  const progress = plannedVsDone(client.assignedProgram, client.recentLifts, now);
+  const last = progress?.lastWeek;
+  const loggedBefore = client.recentLifts.some(lift => last && lift.loggedOn < last.weekStart);
+  if (last && loggedBefore && last.planned > 0 && last.done / last.planned < ADHERENCE_THRESHOLD && !signals.some(signal => signal.code === "low_adherence")) {
+    const missed = last.days.filter(day => day.status === "missed").map(day => day.label);
+    signals.push({
+      code: "planned_missed",
+      severity: "medium",
+      title: "Missed program days",
+      evidence: `Logged ${last.done} of ${last.planned} program days last week` + (missed.length ? `; missed ${missed.slice(0, 3).join(", ")}` : ""),
+    });
+  }
   return signals.sort(
     (a, b) =>
       SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
@@ -352,6 +357,7 @@ const ACTIONS: Record<SignalCode, SuggestedAction> = {
   no_program: { kind: "build_program", label: "Build and assign their first program" },
   program_stale: { kind: "review_program", label: "Review their program: time for a new block?" },
   logging_stopped: { kind: "message", label: "Nudge them to log this week's sessions" },
+  planned_missed: { kind: "message", label: "Ask what got in the way and agree a realistic week" },
 };
 
 /**
@@ -361,7 +367,7 @@ const ACTIONS: Record<SignalCode, SuggestedAction> = {
 export const CHECK_IN_LINK_PLACEHOLDER = "{checkInLink}";
 export const LOG_LINK_PLACEHOLDER = "{logLink}";
 
-function messageFor(signal: AttentionSignal | undefined, client: AttentionClientInput): string {
+function messageFor(signal: AttentionSignal | undefined, client: AttentionClientInput, now: Date): string {
   const name = firstNameOf(client.name);
   const answers = client.checkIns[0]?.answers;
   switch (signal?.code) {
@@ -391,6 +397,13 @@ function messageFor(signal: AttentionSignal | undefined, client: AttentionClient
       return `Hi ${name}, I'm putting your program together now and will send it over this week.`;
     case "program_stale":
       return `Hi ${name}, you've been on this program for a while, nice work sticking with it. I'm planning your next block: anything you'd like more or less of?`;
+    case "planned_missed": {
+      const last = plannedVsDone(client.assignedProgram, client.recentLifts, now)?.lastWeek;
+      return (
+        `Hi ${name}, I saw ${last?.done ?? 0} of ${last?.planned ?? client.daysPerWeek} program sessions logged last week. ` +
+        `What got in the way? We can set this week up so it fits around everything else.`
+      );
+    }
     case "logging_stopped":
       return `Hi ${name}, quick reminder to log your sessions this week so I can track your progress: ${LOG_LINK_PLACEHOLDER}`;
     default:
@@ -414,11 +427,14 @@ export function buildAttentionItem(client: AttentionClientInput, now = new Date(
     clientName: client.name,
     isSample: client.isSample,
     checkInToken: client.checkInToken,
+    phone: client.phone,
+    checkInOverdue: signals.some(signal => ["no_first_checkin", "gone_quiet", "missed_streak"].includes(signal.code)),
+    plannedVsDone: plannedVsDone(client.assignedProgram, client.recentLifts, now),
     tier: tierFor(signals),
     score: signals.reduce((total, signal) => total + SEVERITY_SCORE[signal.severity], 0),
     signals,
     action: lead ? ACTIONS[lead.code] : { kind: "message", label: "Nothing pressing: a quick hello is enough" },
-    messageDraft: messageFor(lead, client),
+    messageDraft: messageFor(lead, client, now),
     latestCheckInId: client.checkIns[0]?.id ?? null,
     resolution: null,
     reopenedByNewCheckIn: false,

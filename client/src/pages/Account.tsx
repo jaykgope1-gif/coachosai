@@ -1,7 +1,7 @@
 import { useCoach } from "@/hooks/useCoach";
 import { trpc } from "@/lib/trpc";
 import { MIN_PASSWORD_LENGTH } from "@shared/const";
-import { AlertTriangle, KeyRound, Loader2, MonitorSmartphone, UserRound } from "lucide-react";
+import { AlertTriangle, Download, KeyRound, Loader2, MonitorSmartphone, UserRound } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -136,6 +136,24 @@ export default function Account() {
 
       <ChangePassword />
       <LogoutEverywhere />
+
+      <section className="card-surface animate-rise p-5">
+        <div className="flex items-center gap-2">
+          <Download className="h-4 w-4 text-soft" />
+          <h2 className="text-sm font-semibold">Export all your data</h2>
+        </div>
+        <p className="mt-2 text-sm text-soft">
+          Every client, check-in, training log, program, note and weekly action as CSV files in one zip, ready for Excel or Google
+          Sheets. Progress photos and private client links aren't included.
+        </p>
+        <a
+          href="/api/export"
+          download
+          className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-sm font-semibold text-soft hover:text-foreground"
+        >
+          <Download className="h-4 w-4" /> Download export (.zip)
+        </a>
+      </section>
 
       <section className="card-surface animate-rise border-danger/40 p-5">
         <div className="flex items-center gap-2">

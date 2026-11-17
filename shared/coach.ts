@@ -65,6 +65,32 @@ export type ProgramDraft = {
   coachNotes: string;
 };
 
+/** A program day in one week: logged (done), past without a log (missed), or still to come. */
+export type PlannedDayStatus = "done" | "missed" | "not_yet";
+
+/** The assigned program against what the client logged, for one Monday–Sunday week. */
+export type WeekProgress = {
+  /** Monday, YYYY-MM-DD. */
+  weekStart: string;
+  /** True once Sunday has passed. */
+  complete: boolean;
+  /** Program days planned this week. */
+  planned: number;
+  /** Program days matched by a logged session. */
+  done: number;
+  days: { id: string; label: string; status: PlannedDayStatus; loggedOn: string | null }[];
+  /** Days the client logged lifts that didn't match a program day (YYYY-MM-DD). */
+  otherSessions: string[];
+};
+
+export type PlannedVsDone = {
+  thisWeek: WeekProgress;
+  /** Null when the program was assigned after last week started. */
+  lastWeek: WeekProgress | null;
+  /** False when the client hasn't logged any lifts recently: "0 done" may just mean they don't log. */
+  logsTraining: boolean;
+};
+
 /** One week on the progress chart. A value is null when nothing was logged for it that week. */
 export type ProgressPoint = {
   label: string;
@@ -137,6 +163,12 @@ export type ClientSummary = {
 };
 
 export type ClientDetail = ClientSummary & {
+  /** International form, or null. Hidden in the UI until the coach asks to see it. */
+  phone: string | null;
+  /** No check-in for a week or more (or none yet after five days): offer a reminder. */
+  checkInOverdue: boolean;
+  /** Assigned program against the client's logged sessions; null without an assigned program. */
+  plannedVsDone: PlannedVsDone | null;
   equipment: string;
   injuriesNotes: string;
   startWeightKg: number;

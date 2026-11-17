@@ -12,7 +12,8 @@ export type LimitKind =
   | "publicLogWrite"
   | "publicPhotoUpload"
   | "login"
-  | "loginAccount";
+  | "loginAccount"
+  | "export";
 
 type Bucket = { count: number; resetAt: number };
 
@@ -25,6 +26,7 @@ const WINDOW_MS: Record<LimitKind, number> = {
   publicPhotoUpload: 60 * 60 * 1000,
   login: 15 * 60 * 1000,
   loginAccount: 60 * 60 * 1000,
+  export: 60 * 60 * 1000,
 };
 
 const MAX: Record<LimitKind, number> = {
@@ -36,6 +38,7 @@ const MAX: Record<LimitKind, number> = {
   publicPhotoUpload: 10,
   login: 10,
   loginAccount: 20,
+  export: 10,
 };
 
 const buckets = new Map<string, Bucket>();
@@ -106,4 +109,5 @@ export const limitDescription = {
   publicPhotoUpload: `${MAX.publicPhotoUpload} photo uploads per token/IP per hour`,
   login: `${MAX.login} login attempts per IP per 15 minutes`,
   loginAccount: `${MAX.loginAccount} login attempts per account per hour, from any address`,
+  export: `${MAX.export} data exports per coach per hour`,
 } as const;

@@ -11,11 +11,11 @@ output is a draft for the coach to review.
 | --- | --- | --- |
 | Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. |
 | This week (home) | `/this-week` | Who needs you this week, ranked, with the evidence for each reason, a suggested next step and a copyable message. Mark Done / Next week / Not needed (with a note); a new check-in reopens a handled client. |
-| Clients | `/dashboard` | Roster with On track / Needs attention / At risk, first-steps checklist. |
-| Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, your weekly actions, photos, delete client. |
+| Clients | `/dashboard` | Roster with On track / Needs attention / At risk, first-steps checklist, CSV import (template, preview with errors) and "Export all data". |
+| Client profile | `/clients/:id` | Goals, progress chart, program vs logged (last week and this week, day by day), training logs, check-ins, notes, your weekly actions, photos, delete client. Contact details (optional email and phone) stay hidden until "show"; an overdue check-in offers "Remind on WhatsApp" (or "Copy message" without a phone). |
 | AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign. |
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried. |
-| Account settings | `/account` | Change password, log out of all devices, delete account. |
+| Account settings | `/account` | Change password, log out of all devices, export all data (zip of CSVs), delete account. |
 | Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
 | Admin (founder) | `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, password resets, AI usage, tester feedback. |
 | Terms / Privacy / Support | `/terms`, `/privacy`, `/support` | Draft wording for professional review. |
@@ -100,7 +100,22 @@ data behind it:
 | Low energy / poor sleep | 2/5 or lower | medium |
 | Sessions dropping | Fell three check-ins running, by 2+ overall | medium |
 | Check-in flagged | AI or rule flag not explained by the above | medium |
+| Missed program days | Last week's logged lifts covered under 70% of the assigned program's days (clients who log only; not when the check-in already said so) | medium |
 | Asked for help, not read yet, energy sliding, no program assigned (any client), same program 6+ weeks, stopped logging (14–60 days) | — | low ("If you have time") |
+
+**Program vs logged:** each day a client logged lifts counts for the assigned program day it shares
+the most exercises with (`server/plannedVsDone.ts`); other days show as "other sessions". Days named
+after a weekday are "missed" once that day has passed; numbered days only at the end of the week.
+
+**Reminders:** for an overdue check-in, "Remind on WhatsApp" opens a `wa.me` link on the coach's
+device with a ready-made message and the client's check-in link; the coach presses send. Phone
+numbers are optional, stored in international form (`+447700900123`), and never sent to the AI.
+
+**Import and export:** CSV import takes name, goal, experience level and sessions per week (email,
+phone, equipment and notes optional), checks every row in the browser and again on the server, and
+adds only the rows that pass. `GET /api/export` (logged-in coach, 10 an hour) returns a zip of CSVs;
+private link tokens and photos are left out, and text that could run as a spreadsheet formula is
+prefixed with an apostrophe (removed again on import).
 
 **AI on top:** the rules decide who is in the queue and why. When the coach opens "Suggested
 message", Gemini rewrites that client's next step and message from the same signals (initials

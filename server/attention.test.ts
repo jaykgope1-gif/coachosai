@@ -36,6 +36,9 @@ const client = (overrides: Partial<AttentionClientInput> = {}): AttentionClientI
   name: "Sam Taylor",
   isSample: false,
   checkInToken: "tok-sam",
+  phone: null,
+  assignedProgram: null,
+  recentLifts: [],
   daysPerWeek: 4,
   addedAt: daysAgo(60),
   missedCheckIns: 0,
@@ -242,5 +245,43 @@ describe("the weekly queue", () => {
     expect(ben.reopenedByNewCheckIn).toBe(true);
     expect(ben.resolution).toBeNull();
     expect(queue.handled).toEqual([]);
+  });
+});
+
+describe("program vs logged sessions", () => {
+  const days = [
+    { id: "a", day: "Day 1", focus: "Upper", exercises: [{ id: "a1", name: "Bench press", sets: 3, reps: "8", notes: "" }] },
+    { id: "b", day: "Day 2", focus: "Lower", exercises: [{ id: "b1", name: "Back squat", sets: 3, reps: "8", notes: "" }] },
+    { id: "c", day: "Day 3", focus: "Pull", exercises: [{ id: "c1", name: "Deadlift", sets: 3, reps: "5", notes: "" }] },
+  ];
+  // Last week is Mon 9 – Sun 15 Nov; the week before starts 2 Nov.
+  const program = { days, assignedAt: daysAgo(40) };
+
+  it("flags a client who logs but did under 70% of last week's program days, naming the missed days", () => {
+    const item = buildAttentionItem(
+      client({ assignedProgram: program, recentLifts: [{ loggedOn: "2026-11-03", exercise: "Bench press" }, { loggedOn: "2026-11-10", exercise: "Back squat" }] }),
+      NOW
+    );
+    expect(item.signals).toMatchObject([
+      { code: "planned_missed", severity: "medium", evidence: "Logged 1 of 3 program days last week; missed Day 1 · Upper, Day 3 · Pull" },
+    ]);
+    expect(item.messageDraft).toContain("I saw 1 of 3 program sessions logged last week");
+    expect(item.plannedVsDone?.lastWeek?.done).toBe(1);
+  });
+
+  it("stays quiet for clients who don't log, and when the check-in already said sessions were missed", () => {
+    expect(codes(client({ assignedProgram: program, recentLifts: [] }))).toEqual([]);
+    const both = client({
+      assignedProgram: program,
+      recentLifts: [{ loggedOn: "2026-11-03", exercise: "Bench press" }],
+      checkIns: [checkIn(1, { sessionsCompleted: 1 })],
+    });
+    expect(codes(both)).toEqual(["low_adherence"]);
+  });
+
+  it("offers a reminder only when the check-in is overdue", () => {
+    expect(buildAttentionItem(client({ checkIns: [checkIn(9)] }), NOW).checkInOverdue).toBe(true);
+    expect(buildAttentionItem(client({ addedAt: daysAgo(6), checkIns: [] }), NOW).checkInOverdue).toBe(true);
+    expect(buildAttentionItem(client({ checkIns: [checkIn(1, { pain: "Knee" })] }), NOW).checkInOverdue).toBe(false);
   });
 });

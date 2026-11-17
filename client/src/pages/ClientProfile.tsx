@@ -1,5 +1,7 @@
 import { ProgressChart } from "@/components/coach/ProgressChart";
 import { ProgressPhotos } from "@/components/coach/ProgressPhotos";
+import { PlannedVsDone } from "@/components/coach/PlannedVsDone";
+import { ReminderButton } from "@/components/coach/ReminderButton";
 import { BETA_DATA_NOTICE } from "@shared/const";
 import { StatusPill } from "@/components/coach/StatusPill";
 import { flagLabel, relativeDays, shortDate } from "@/lib/format";
@@ -150,15 +152,15 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
   const [notes, setNotes] = useState("");
   const [notesDirty, setNotesDirty] = useState(false);
   const [editing, setEditing] = useState(false);
-  // Client emails are optional and hidden unless the coach chooses to show them.
-  const [showEmail, setShowEmail] = useState(false);
-  const [editForm, setEditForm] = useState({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "", focusLift: "" });
+  // Contact details are optional and hidden unless the coach chooses to show them.
+  const [showContact, setShowContact] = useState(false);
+  const [editForm, setEditForm] = useState({ name: "", email: "", phone: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "", focusLift: "" });
 
   useEffect(() => {
     // Don't overwrite the form while the coach is editing; the profile refreshes every minute.
     if (detailQuery.data && !notesDirty && !editing) {
       setNotes(detailQuery.data.notes);
-      setEditForm({ name: detailQuery.data.name, email: detailQuery.data.email ?? "", goal: detailQuery.data.goal, experienceLevel: detailQuery.data.experienceLevel, daysPerWeek: detailQuery.data.daysPerWeek, equipment: detailQuery.data.equipment, injuriesNotes: detailQuery.data.injuriesNotes, focusLift: detailQuery.data.focusLift === "Key lift" ? "" : detailQuery.data.focusLift });
+      setEditForm({ name: detailQuery.data.name, email: detailQuery.data.email ?? "", phone: detailQuery.data.phone ?? "", goal: detailQuery.data.goal, experienceLevel: detailQuery.data.experienceLevel, daysPerWeek: detailQuery.data.daysPerWeek, equipment: detailQuery.data.equipment, injuriesNotes: detailQuery.data.injuriesNotes, focusLift: detailQuery.data.focusLift === "Key lift" ? "" : detailQuery.data.focusLift });
     }
   }, [detailQuery.data, notesDirty, editing]);
 
@@ -274,10 +276,18 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
             <p className="mt-1.5 text-sm text-soft">
               {client.goal} · {client.experienceLevel} · {client.daysPerWeek} sessions/week
             </p>
-            {client.email && (
-              <button type="button" onClick={() => setShowEmail(value => !value)} className="mt-1 text-xs text-soft hover:text-foreground">
-                {showEmail ? client.email : "Email on file · show"}
+            {(client.email || client.phone) && (
+              <button type="button" onClick={() => setShowContact(value => !value)} className="mt-1 text-xs text-soft hover:text-foreground">
+                {showContact ? [client.email, client.phone].filter(Boolean).join(" · ") + " · hide" : "Contact details on file · show"}
               </button>
+            )}
+            {client.checkInOverdue && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span className="text-xs text-warn">
+                  {client.daysSinceCheckIn === null ? "No check-in yet." : `Check-in overdue (${client.daysSinceCheckIn} days).`}
+                </span>
+                <ReminderButton clientName={client.name} phone={client.phone} checkInToken={client.checkInToken} />
+              </div>
             )}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -323,18 +333,18 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
           <form className="mt-4 border-t border-border pt-4" onSubmit={event => { event.preventDefault(); updateClient.mutate({ clientId: client.id, data: { ...editForm, focusLift: editForm.focusLift.trim() || undefined } }); }}>
             <p className="mb-3 rounded-xl border border-lime/25 bg-lime-soft px-3 py-2 text-xs leading-relaxed text-soft">{BETA_DATA_NOTICE}</p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {(["name", ...(showEmail || editForm.email ? (["email"] as const) : []), "goal", "equipment", "focusLift", "injuriesNotes"] as const).map(key => (
+              {(["name", ...(showContact ? (["email", "phone"] as const) : []), "goal", "equipment", "focusLift", "injuriesNotes"] as const).map(key => (
                 <label key={key} className={key === "injuriesNotes" ? "sm:col-span-2" : ""}>
-                  <span className="label-caps">{key === "injuriesNotes" ? "Injuries / notes" : key === "focusLift" ? "Key lift (feeds the progress chart)" : key === "name" ? "First name or initials" : key === "email" ? "Email (optional)" : key}</span>
-                  <input className="field mt-1.5" placeholder={key === "focusLift" ? "e.g. Back squat" : undefined} value={editForm[key]} onChange={event => setEditForm(current => ({ ...current, [key]: event.target.value }))} />
+                  <span className="label-caps">{key === "injuriesNotes" ? "Injuries / notes" : key === "focusLift" ? "Key lift (feeds the progress chart)" : key === "name" ? "First name or initials" : key === "email" ? "Email (optional)" : key === "phone" ? "Phone for WhatsApp (optional)" : key}</span>
+                  <input className="field mt-1.5" type={key === "email" ? "email" : key === "phone" ? "tel" : "text"} placeholder={key === "focusLift" ? "e.g. Back squat" : key === "phone" ? "+44 7700 900123 (with country code)" : undefined} value={editForm[key]} onChange={event => setEditForm(current => ({ ...current, [key]: event.target.value }))} />
                 </label>
               ))}
               <label><span className="label-caps">Experience</span><select className="field mt-1.5" value={editForm.experienceLevel} onChange={event => setEditForm(current => ({ ...current, experienceLevel: event.target.value }))}>{["Beginner", "Intermediate", "Advanced"].map(level => <option key={level}>{level}</option>)}</select></label>
               <label><span className="label-caps">Days / week</span><select className="field mt-1.5" value={editForm.daysPerWeek} onChange={event => setEditForm(current => ({ ...current, daysPerWeek: Number(event.target.value) }))}>{[1, 2, 3, 4, 5, 6, 7].map(days => <option key={days} value={days}>{days}</option>)}</select></label>
             </div>
-            {!showEmail && !editForm.email && (
-              <button type="button" onClick={() => setShowEmail(true)} className="mt-3 text-xs font-semibold text-soft hover:text-foreground">
-                + Add an email (optional, not needed for the beta)
+            {!showContact && (
+              <button type="button" onClick={() => setShowContact(true)} className="mt-3 text-xs font-semibold text-soft hover:text-foreground">
+                {editForm.email || editForm.phone ? "Show contact details" : "+ Add contact details (optional: email, phone for WhatsApp)"}
               </button>
             )}
             <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setEditing(false)} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">Cancel</button><button type="submit" disabled={updateClient.isPending} className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground">{updateClient.isPending ? "Saving…" : "Save client"}</button></div>
@@ -532,6 +542,17 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
               </ul>
             )}
           </Card>
+
+          {client.plannedVsDone && (
+            <Card title="Program vs logged" icon={CalendarCheck}>
+              <div className="px-4 py-4">
+                <PlannedVsDone data={client.plannedVsDone} />
+                <p className="mt-3 text-[11px] text-soft">
+                  A logged day counts for the program day it shares the most exercises with. Weeks run Monday to Sunday.
+                </p>
+              </div>
+            </Card>
+          )}
 
           {client.assignedProgram && (
             <Card

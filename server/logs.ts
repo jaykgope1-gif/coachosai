@@ -122,8 +122,13 @@ export function sameExercise(a: string, b: string): boolean {
   return normalise(a) === normalise(b);
 }
 
+/** Monday of the week containing `now`, as YYYY-MM-DD in the server's time zone. */
+export function weekStartIso(now = new Date()): string {
+  return weekStart(todayIso(now));
+}
+
 /** Monday of the week containing an ISO day. */
-function weekStart(iso: string): string {
+export function weekStart(iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
   const date = new Date(year, month - 1, day);
   const offset = (date.getDay() + 6) % 7; // Monday = 0

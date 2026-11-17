@@ -1,3 +1,4 @@
+import { ImportClients } from "@/components/coach/ImportClients";
 import { StatusPill } from "@/components/coach/StatusPill";
 import { useCoach } from "@/hooks/useCoach";
 import { initials, relativeDays } from "@/lib/format";
@@ -5,7 +6,7 @@ import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import type { ClientSummary } from "@shared/coach";
 import { BETA_DATA_NOTICE } from "@shared/const";
-import { AlertTriangle, ArrowRight, CalendarCheck, CircleAlert, Plus, Sparkles, Users, RotateCcw } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarCheck, CircleAlert, Download, FileUp, Plus, Sparkles, Users, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -176,16 +177,19 @@ export default function Dashboard() {
   const { coach } = useCoach();
   const [, navigate] = useLocation();
   const clientsQuery = trpc.clients.list.useQuery(undefined, LIVE_QUERY_OPTIONS);
+  const utils = trpc.useUtils();
   const [showAdd, setShowAdd] = useState(false);
-  // Email is optional and hidden unless the coach asks for it: the beta needs first names or initials only.
-  const [showAddEmail, setShowAddEmail] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
+  // Contact details are optional and hidden unless the coach asks for them: first names or initials are enough.
+  const [showAddContact, setShowAddContact] = useState(false);
+  const [showImport, setShowImport] = useState(false);
+  const emptyForm = { name: "", email: "", phone: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" };
+  const [form, setForm] = useState(emptyForm);
   const createClient = trpc.clients.create.useMutation({
     onSuccess: result => {
       toast.success("Client added.");
       setShowAdd(false);
-      setShowAddEmail(false);
-      setForm({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
+      setShowAddContact(false);
+      setForm(emptyForm);
       clientsQuery.refetch();
       navigate(`/clients/${result.id}`);
     },
@@ -352,10 +356,26 @@ export default function Dashboard() {
             <Sparkles className="h-3.5 w-3.5" />
             Build a program
           </button>
-          <button type="button" onClick={() => setShowAdd(value => !value)} className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground">
-            <Plus className="h-3.5 w-3.5" /> Add client
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => { setShowImport(value => !value); setShowAdd(false); }} className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground">
+              <FileUp className="h-3.5 w-3.5" /> Import CSV
+            </button>
+            <button type="button" onClick={() => { setShowAdd(value => !value); setShowImport(false); }} className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground">
+              <Plus className="h-3.5 w-3.5" /> Add client
+            </button>
+          </div>
         </div>
+
+        {showImport && (
+          <ImportClients
+            existingNames={clients.map(client => client.name)}
+            onClose={() => setShowImport(false)}
+            onImported={() => {
+              clientsQuery.refetch();
+              void utils.attention.week.invalidate();
+            }}
+          />
+        )}
 
         {showAdd && (
           <form className="border-t border-border bg-white/3 p-4" onSubmit={event => { event.preventDefault(); createClient.mutate(form); }}>
@@ -365,14 +385,19 @@ export default function Dashboard() {
             <div className="grid gap-3 sm:grid-cols-2">
               {([
                 ["name", "First name or initials", "e.g. Alex M."],
-                ...(showAddEmail ? ([["email", "Email (optional)", "Only if you need it"]] as const) : []),
+                ...(showAddContact
+                  ? ([
+                      ["email", "Email (optional)", "Only if you need it"],
+                      ["phone", "Phone for WhatsApp (optional)", "+44 7700 900123 (with country code)"],
+                    ] as const)
+                  : []),
                 ["goal", "Goal", "Build strength"],
                 ["equipment", "Equipment", "Full gym"],
                 ["injuriesNotes", "Injuries / notes", "None reported"],
               ] as const).map(([key, label, placeholder]) => (
                 <div key={key} className={key === "injuriesNotes" ? "sm:col-span-2" : ""}>
                   <label className="label-caps" htmlFor={`add-${key}`}>{label}</label>
-                  <input id={`add-${key}`} className="field mt-1.5" placeholder={placeholder} required={key !== "injuriesNotes" && key !== "email"} value={form[key]} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} />
+                  <input id={`add-${key}`} className="field mt-1.5" placeholder={placeholder} required={key !== "injuriesNotes" && key !== "email" && key !== "phone"} type={key === "email" ? "email" : key === "phone" ? "tel" : "text"} value={form[key]} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} />
                 </div>
               ))}
               <div>
@@ -384,9 +409,9 @@ export default function Dashboard() {
                 <select id="add-days" className="field mt-1.5" value={form.daysPerWeek} onChange={event => setForm(current => ({ ...current, daysPerWeek: Number(event.target.value) }))}>{[1, 2, 3, 4, 5, 6, 7].map(days => <option key={days} value={days}>{days}</option>)}</select>
               </div>
             </div>
-            {!showAddEmail && (
-              <button type="button" onClick={() => setShowAddEmail(true)} className="mt-3 text-xs font-semibold text-soft hover:text-foreground">
-                + Add an email (optional, not needed for the beta)
+            {!showAddContact && (
+              <button type="button" onClick={() => setShowAddContact(true)} className="mt-3 text-xs font-semibold text-soft hover:text-foreground">
+                + Add contact details (optional: email, phone for WhatsApp reminders)
               </button>
             )}
             <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setShowAdd(false)} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">Cancel</button><button type="submit" disabled={createClient.isPending} className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground">{createClient.isPending ? "Adding…" : "Add client"}</button></div>
@@ -406,6 +431,14 @@ export default function Dashboard() {
             {clients.map(client => (
               <RosterRow key={client.id} client={client} />
             ))}
+          </div>
+        )}
+        {clients.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+            <span className="text-xs text-soft">Your data is yours: clients, check-ins, logs, programs and notes as CSV files.</span>
+            <a href="/api/export" download className="flex items-center gap-1.5 text-xs font-semibold text-soft hover:text-foreground">
+              <Download className="h-3.5 w-3.5" /> Export all data (.zip)
+            </a>
           </div>
         )}
         {clients.some(client => client.isSample) && (
