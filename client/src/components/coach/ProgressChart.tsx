@@ -23,7 +23,9 @@ export function ProgressChart({
   points: ProgressPoint[];
   focusLift: string;
 }) {
-  const [metric, setMetric] = useState<Metric>("weight");
+  // Start on whichever measure has data (a client may log lifts but never weigh in).
+  const hasWeight = points.some(point => point.weightKg !== null);
+  const [metric, setMetric] = useState<Metric>(hasWeight || !points.some(point => point.liftKg !== null) ? "weight" : "lift");
   const isLift = metric === "lift";
   // Weeks with nothing logged for this metric are null: skip them in the totals.
   const values = points
@@ -49,7 +51,7 @@ export function ProgressChart({
               type="button"
               onClick={() => setMetric(option.key)}
               className={
-                "rounded-full px-3 py-1.5 text-xs font-semibold transition-colors " +
+                "min-h-11 rounded-full px-3.5 text-xs font-semibold transition-colors " +
                 (metric === option.key
                   ? "bg-lime text-lime-foreground"
                   : "text-soft hover:text-foreground")
@@ -59,7 +61,7 @@ export function ProgressChart({
             </button>
           ))}
         </div>
-        <div className="tnum text-right">
+        {values.length > 0 && <div className="tnum text-right">
           <div className="text-2xl font-semibold">
             {last.toFixed(1)}
             <span className="ml-1 text-sm font-medium text-soft">{unit}</span>
@@ -71,11 +73,16 @@ export function ProgressChart({
             }
           >
             {delta >= 0 ? "+" : ""}
-            {delta.toFixed(1)} {unit} over {values.length} weeks
+            {delta.toFixed(1)} {unit} over {values.length} {values.length === 1 ? "week" : "weeks"}
           </div>
-        </div>
+        </div>}
       </div>
 
+      {values.length === 0 ? (
+        <p className="flex h-40 items-center justify-center rounded-xl border border-dashed border-border px-4 text-center text-sm text-soft">
+          {isLift ? `No ${focusLift} logged yet.` : "No body weight logged yet."} It shows here once the client logs it (or you add it).
+        </p>
+      ) : (
       <div className="h-56 w-full sm:h-64">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
@@ -124,6 +131,7 @@ export function ProgressChart({
           </AreaChart>
         </ResponsiveContainer>
       </div>
+      )}
     </div>
   );
 }

@@ -831,5 +831,10 @@ export const SAMPLE_PRIYA_LIFTS: [offsetFromLastMonday: number, exercise: string
   [7, "Romanian deadlift", 26], [7, "One-arm row", 16],
 ];
 
+/** Priya's weekly weigh-ins, as [days from the Monday of last week, kg]. */
+export const SAMPLE_PRIYA_WEIGHTS: [offsetFromLastMonday: number, weightKg: number][] = [
+  [-21, 71.2], [-14, 70.6], [-7, 70.3], [0, 69.9], [7, 69.6],
+];
+
 /** The sample template every new coach sees in the Program Builder. */
 export const SAMPLE_TEMPLATE = { name: "Sample · Full body foundations (3 days)", program: "Priya Shah" } as const;

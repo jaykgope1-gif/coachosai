@@ -5,6 +5,7 @@ import {
   DEMO_COACH_NAME,
 } from "@shared/const";
 import {
+  bodyweightLogs,
   checkIns,
   clients,
   coachNotes,
@@ -19,7 +20,7 @@ import type { ProgramDay } from "@shared/coach";
 import { shiftIsoDays, todayIso, weekStartIso } from "./logs";
 import { hashPassword } from "./_core/auth";
 import { countClients, createCoach, getCoachByEmail, getDb } from "./db";
-import { SAMPLE_CLIENTS, SAMPLE_PRIYA_LIFTS, SAMPLE_PROGRAMS, SAMPLE_TEMPLATE, type SampleProgram } from "./sampleData";
+import { SAMPLE_CLIENTS, SAMPLE_PRIYA_LIFTS, SAMPLE_PRIYA_WEIGHTS, SAMPLE_PROGRAMS, SAMPLE_TEMPLATE, type SampleProgram } from "./sampleData";
 import { SAMPLE_SUMMARIES } from "./sampleSummaries";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
@@ -140,6 +141,14 @@ export async function seedRosterForCoach(coachId: number): Promise<void> {
         createdAt: daysAgo(2),
       })).filter(row => row.loggedOn <= today);
       if (rows.length > 0) await db.insert(liftLogs).values(rows);
+      const weights = SAMPLE_PRIYA_WEIGHTS.map(([offset, weightKg]) => ({
+        clientId: client.id,
+        loggedOn: shiftIsoDays(lastMonday, offset),
+        weightKg,
+        enteredBy: "client" as const,
+        createdAt: daysAgo(2),
+      })).filter(row => row.loggedOn <= today);
+      if (weights.length > 0) await db.insert(bodyweightLogs).values(weights);
     }
   }
 

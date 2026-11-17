@@ -1,3 +1,5 @@
+import type { AttentionSignal } from "./attention";
+
 /**
  * Domain types shared by the server and the browser bundle.
  * Keep this file free of runtime dependencies: it is imported from both sides.
@@ -184,6 +186,8 @@ export type ClientDetail = ClientSummary & {
   checkInOverdue: boolean;
   /** Assigned program against the client's logged sessions; null without an assigned program. */
   plannedVsDone: PlannedVsDone | null;
+  /** Every reason this client needs the coach now (same rules as This week), most important first. */
+  signals: AttentionSignal[];
   equipment: string;
   injuriesNotes: string;
   startWeightKg: number;

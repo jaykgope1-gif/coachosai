@@ -569,6 +569,7 @@ export async function getClientDetail(
   const sinceAdded = daysSince(row.startedOn) ?? 0;
   return {
     ...summary,
+    signals: rosterEntry ? clientSignals(rosterEntry) : [],
     phone: row.phone,
     checkInOverdue:
       summary.daysSinceCheckIn === null ? sinceAdded >= FIRST_CHECK_IN_NUDGE_DAYS : summary.daysSinceCheckIn >= OVERDUE_DAYS,
