@@ -1,0 +1,2 @@
+ALTER TABLE `aiCoachUsage` MODIFY COLUMN `kind` enum('program','summary','message') NOT NULL;--> statement-breakpoint
+ALTER TABLE `aiUsage` MODIFY COLUMN `kind` enum('program','summary','message') NOT NULL;

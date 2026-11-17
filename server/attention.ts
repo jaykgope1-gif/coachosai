@@ -34,8 +34,6 @@ export const FIRST_CHECK_IN_LATE_DAYS = 10;
 export const ADHERENCE_THRESHOLD = 0.7;
 /** Trends look at check-ins from the last six weeks. */
 export const TREND_WINDOW_DAYS = 42;
-/** "No program yet" is only raised while a client is new, so coaches who program elsewhere aren't nagged. */
-export const NEW_CLIENT_DAYS = 21;
 export const PROGRAM_STALE_WEEKS = 6;
 /** A client who used to log and then stopped: between these many days since their last entry. */
 export const LOGGING_STOPPED_DAYS = 14;
@@ -141,6 +139,11 @@ function ago(days: number): string {
 export function quote(text: string, max = 90): string {
   const clean = text.replace(/\s+/g, " ").trim();
   return clean.length > max ? `${clean.slice(0, max - 1).trimEnd()}…` : clean;
+}
+
+/** True when the client's text already ends with . ! or ? (so we don't add another). */
+function endsSentence(text: string | undefined): boolean {
+  return /[.!?…]$/.test(quote(text ?? ""));
 }
 
 function firstNameOf(name: string): string {
@@ -305,9 +308,12 @@ function recentTrend(
 function programAndLogSignals(client: AttentionClientInput, added: number, now: Date): AttentionSignal[] {
   const signals: AttentionSignal[] = [];
   if (!client.assignedProgramUpdatedAt) {
-    if (added >= 2 && added <= NEW_CLIENT_DAYS) {
-      signals.push({ code: "no_program", severity: "low", title: "No program assigned yet", evidence: `Added ${ago(added)}` });
-    }
+    signals.push({
+      code: "no_program",
+      severity: "low",
+      title: "No program assigned",
+      evidence: `No program assigned in CoachOS since they were added ${ago(added)}`,
+    });
   } else {
     const weeks = Math.floor(daysBetween(client.assignedProgramUpdatedAt, now) / 7);
     if (weeks >= PROGRAM_STALE_WEEKS) {
@@ -361,7 +367,7 @@ function messageFor(signal: AttentionSignal | undefined, client: AttentionClient
   switch (signal?.code) {
     case "pain":
       return (
-        `Hi ${name}, thanks for your check-in. You mentioned “${quote(answers?.pain ?? "")}”. How is it feeling today? ` +
+        `Hi ${name}, thanks for your check-in. You mentioned “${quote(answers?.pain ?? "")}”${endsSentence(answers?.pain) ? "" : "."} How is it feeling today? ` +
         `I'll adjust this week's sessions around it. If it's sharp or getting worse, please get it checked by a physio or doctor.`
       );
     case "no_first_checkin":

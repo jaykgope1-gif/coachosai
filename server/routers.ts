@@ -12,7 +12,8 @@ import {
   verifySessionToken,
 } from "./_core/auth";
 import { SESSION_UNAVAILABLE_MSG, adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { AiUnavailableError, generateProgramDraft, summarizeCheckIn } from "./ai";
+import { AiUnavailableError, FIRST_NAME_PLACEHOLDER, draftAttentionMessage, generateProgramDraft, summarizeCheckIn } from "./ai";
+import { ENV } from "./_core/env";
 import { ensureDemoCoach } from "./seed";
 import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
@@ -21,7 +22,14 @@ import { enforceLimit, requestIp } from "./limits";
 import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
 import { ruleFlagReasons } from "./checkInRules";
-import { buildWeeklyQueue, clientSignals, weekStartIso } from "./attention";
+import {
+  CHECK_IN_LINK_PLACEHOLDER,
+  LOG_LINK_PLACEHOLDER,
+  buildAttentionItem,
+  buildWeeklyQueue,
+  clientSignals,
+  weekStartIso,
+} from "./attention";
 
 /** Identical answers from the same client within this long count as one check-in. */
 const DUPLICATE_WINDOW_MS = 30 * 60 * 1000;
@@ -684,6 +692,51 @@ export const appRouter = router({
           await db.markClientCheckInsRead(ctx.coach.id, client.id, newest);
         }
         return { id: id! };
+      }),
+
+    /**
+     * An AI-written next step and message for one client in the queue. The
+     * rule-based ones stay on screen until this returns, and whenever AI is off.
+     */
+    aiDraft: protectedProcedure
+      .input(z.object({ clientId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        const [roster, client] = await Promise.all([
+          db.getAttentionRoster(ctx.coach.id, input.clientId),
+          db.getClientRow(ctx.coach.id, input.clientId),
+        ]);
+        if (!roster[0] || !client) throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
+        const item = buildAttentionItem(roster[0]);
+        if (item.signals.length === 0) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "Nothing needs this client this week, so there's nothing to draft." });
+        }
+        if (!ENV.geminiApiKey) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: "AI drafts are switched off on this server. The suggested message still works." });
+        }
+        await aiAllowance(ctx.coach.id, "message");
+        const linkPlaceholder = [CHECK_IN_LINK_PLACEHOLDER, LOG_LINK_PLACEHOLDER].find(link => item.messageDraft.includes(link)) ?? null;
+        try {
+          const draft = await draftAttentionMessage({
+            clientName: client.name,
+            goal: client.goal,
+            daysPerWeek: client.daysPerWeek,
+            signals: item.signals.slice(0, 5).map(signal => ({ title: signal.title, evidence: signal.evidence })),
+            linkPlaceholder,
+          });
+          return {
+            nextStep: draft.nextStep,
+            message: draft.message.replaceAll(FIRST_NAME_PLACEHOLDER, db.firstName(client.name)),
+          };
+        } catch (error) {
+          if (error instanceof AiUnavailableError) {
+            throw new TRPCError({
+              code: "BAD_GATEWAY",
+              message: "The AI couldn't write a draft right now. The suggested message below still works.",
+              cause: error,
+            });
+          }
+          throw error;
+        }
       }),
 
     undo: protectedProcedure

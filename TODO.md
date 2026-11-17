@@ -17,7 +17,9 @@
 - [x] **What to do**: a suggested next step and an editable message with the client's real check-in or log link.
 - [x] **Coach's record**: Done / Next week / Not needed (with reasons and an optional note), undo, history on the client profile.
 - [x] **Can't skip a new check-in**: handling is refused if a newer check-in arrived; a check-in after handling reopens the client.
-- [x] **Fewer false alarms**: "felt fine" pain answers and "nothing specific" help requests no longer flag (check-in flags too).
+- [x] **AI on top**: opening a suggested message asks Gemini for a personal next step and message (own 40/day allowance); rule text is the fallback.
+- [x] **Nothing slips through**: any pain text other than a clear "none" is flagged; "no program assigned" shows for every client.
+- [x] **Fewer false alarms**: "nothing specific" help requests no longer flag.
 
 ## Hardening outcomes
 

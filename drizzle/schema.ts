@@ -232,7 +232,7 @@ export const aiUsage = mysqlTable(
   {
     id: int("id").autoincrement().primaryKey(),
     day: dateOnly("day").notNull(),
-    kind: mysqlEnum("kind", ["program", "summary"]).notNull(),
+    kind: mysqlEnum("kind", ["program", "summary", "message"]).notNull(),
     calls: int("calls").notNull().default(0),
     failures: int("failures").notNull().default(0),
     inputTokens: int("inputTokens").notNull().default(0),
@@ -253,7 +253,7 @@ export const aiCoachUsage = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     day: dateOnly("day").notNull(),
     coachId: int("coachId").notNull(),
-    kind: mysqlEnum("kind", ["program", "summary"]).notNull(),
+    kind: mysqlEnum("kind", ["program", "summary", "message"]).notNull(),
     requests: int("requests").notNull().default(0),
   },
   table => [uniqueIndex("aiCoachUsage_day_coach_kind").on(table.day, table.coachId, table.kind)]

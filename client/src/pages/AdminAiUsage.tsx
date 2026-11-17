@@ -8,9 +8,9 @@ const money = (usd: number) => (usd < 0.01 && usd > 0 ? "< $0.01" : `$${usd.toFi
 export default function AdminAiUsage() {
   const usage = trpc.admin.aiUsage.useQuery(undefined, { refetchInterval: 60_000 });
   const data = usage.data;
-  const days = new Map<string, { program: number; summary: number; failures: number; tokens: number; usd: number }>();
+  const days = new Map<string, { program: number; summary: number; message: number; failures: number; tokens: number; usd: number }>();
   for (const row of data?.rows ?? []) {
-    const day = days.get(row.day) ?? { program: 0, summary: 0, failures: 0, tokens: 0, usd: 0 };
+    const day = days.get(row.day) ?? { program: 0, summary: 0, message: 0, failures: 0, tokens: 0, usd: 0 };
     day[row.kind] += row.calls;
     day.failures += row.failures;
     day.tokens += row.inputTokens + row.outputTokens;
@@ -19,7 +19,7 @@ export default function AdminAiUsage() {
   }
   const list = [...days.entries()];
   const today = list[0]?.[0] === new Date().toLocaleDateString("en-CA") ? list[0][1] : undefined;
-  const total = list.reduce((sum, [, day]) => ({ calls: sum.calls + day.program + day.summary, usd: sum.usd + day.usd }), { calls: 0, usd: 0 });
+  const total = list.reduce((sum, [, day]) => ({ calls: sum.calls + day.program + day.summary + day.message, usd: sum.usd + day.usd }), { calls: 0, usd: 0 });
 
   return (
     <div className="space-y-5">
@@ -44,7 +44,7 @@ export default function AdminAiUsage() {
         <>
           <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {[
-              { label: "Requests today", value: String(today ? today.program + today.summary : 0) },
+              { label: "Requests today", value: String(today ? today.program + today.summary + today.message : 0) },
               { label: "Est. cost today", value: money(today?.usd ?? 0) },
               { label: "Requests, 30 days", value: String(total.calls) },
               { label: "Est. cost, 30 days", value: money(total.usd) },
@@ -73,7 +73,7 @@ export default function AdminAiUsage() {
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-soft">
                     <tr>
-                      {["Day", "Program drafts", "Check-in summaries", "Failed", "Tokens", "Est. cost"].map(h => (
+                      {["Day", "Program drafts", "Check-in summaries", "Message drafts", "Failed", "Tokens", "Est. cost"].map(h => (
                         <th key={h} className="px-4 py-2 font-semibold">{h}</th>
                       ))}
                     </tr>
@@ -84,6 +84,7 @@ export default function AdminAiUsage() {
                         <td className="px-4 py-2">{shortDate(day)}</td>
                         <td className="px-4 py-2">{row.program}</td>
                         <td className="px-4 py-2">{row.summary}</td>
+                        <td className="px-4 py-2">{row.message}</td>
                         <td className={row.failures ? "px-4 py-2 text-warn" : "px-4 py-2"}>{row.failures}</td>
                         <td className="px-4 py-2">{row.tokens.toLocaleString()}</td>
                         <td className="px-4 py-2">{money(row.usd)}</td>

@@ -9,27 +9,14 @@ import type { CheckInAnswers, CheckInSummary } from "@shared/coach";
 /** Answers that mean "nothing to report" in the pain box. */
 const NOTHING_TO_REPORT = /^(none|no|nope|nothing|nil|n\/?a|-+|all good|all fine|fine|good|ok(ay)?|no pain|none reported|nothing to report)[.!]*$/i;
 
-/** Words that mean something is bothering the client. */
-const CONCERN =
-  /\b(sore|soreness|pain|painful|hurts?|hurting|aches?|aching|achy|tight|tightness|tweak(ed)?|niggles?|niggly|stiff|stiffness|sharp|swollen|swelling|worse|injur\w*|strain\w*|sprain\w*|pulled|cramp\w*|creaky|grumbly|flare\w*|twinge\w*|tender|bruis\w*|clicking|popped|numb\w*|tingl\w*|throb\w*|irritat\w*|bother\w*|not (great|good|right|fine|ok(ay)?))\b/i;
-/** Words that mean it's fine ("Left knee felt fine all week"). */
-const REASSURING = /\b(fine|good|great|better|healed|resolved|recovered|settled|all clear|ok(ay)?|perfect|solid|strong|no issues?|no problems?)\b/i;
-/** "No pain", "pain-free": a concern word that is negated, so it doesn't count. */
-const NEGATED_CONCERN_SOURCE = String.raw`\b(no|zero|without|free of)\s+(pain|aches?|soreness|niggles?|issues?|problems?)\b|\bpain[- ]free\b`;
-const NEGATED_CONCERN = new RegExp(NEGATED_CONCERN_SOURCE, "i");
-const NEGATED_CONCERN_ALL = new RegExp(NEGATED_CONCERN_SOURCE, "gi");
-
 /**
- * True when the pain answer reports something. Clear "nothing" answers and
- * reassuring ones with no concern word ("knee felt fine all week") don't
- * count; anything unclear still does, so a real niggle isn't missed.
+ * True when the pain answer says anything other than a clear "nothing"
+ * ("none", "no", "n/a", "all good"…). Any other text counts, even a
+ * reassuring one, so a real niggle is never missed.
  */
 export function reportsPain(text: string | null | undefined): boolean {
   const clean = (text ?? "").trim();
-  if (!clean || NOTHING_TO_REPORT.test(clean)) return false;
-  const concern = CONCERN.test(clean.replace(NEGATED_CONCERN_ALL, ""));
-  if (!concern && (REASSURING.test(clean) || NEGATED_CONCERN.test(clean))) return false;
-  return true;
+  return clean.length > 0 && !NOTHING_TO_REPORT.test(clean);
 }
 
 /** Help-request answers that ask for nothing ("Nothing specific, happy with the plan"). */

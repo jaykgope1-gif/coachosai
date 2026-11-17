@@ -1138,7 +1138,7 @@ export async function removePhotoRow(photoId: number): Promise<void> {
 
 /** Adds one model request to today's totals. */
 export async function recordAiUsage(entry: {
-  kind: "program" | "summary";
+  kind: "program" | "summary" | "message";
   ok: boolean;
   inputTokens: number;
   outputTokens: number;
@@ -1177,7 +1177,7 @@ export async function aiCallsToday(): Promise<number> {
 }
 
 /** Counts one AI request against a coach's daily total and returns the new total. */
-export async function addCoachAiRequest(coachId: number, kind: "program" | "summary"): Promise<number> {
+export async function addCoachAiRequest(coachId: number, kind: "program" | "summary" | "message"): Promise<number> {
   const db = await requireDb();
   const day = todayIso();
   await db

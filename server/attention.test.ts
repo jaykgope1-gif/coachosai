@@ -81,9 +81,13 @@ describe("signals", () => {
   it("pain is high and quotes the client's own words; 'none'-style answers don't count", () => {
     const [pain] = clientSignals(client({ checkIns: [checkIn(1, { pain: "  Left knee   sore after squats " })] }), NOW);
     expect(pain).toMatchObject({ code: "pain", severity: "high", evidence: "“Left knee sore after squats” (check-in yesterday)" });
-    for (const nothing of ["none", "No", "n/a", "All good!", "nothing to report", "-", "", "Left knee felt fine all week."]) {
+    for (const nothing of ["none", "No", "n/a", "All good!", "nothing to report", "-", ""]) {
       expect(codes(client({ checkIns: [checkIn(1, { pain: nothing })] }))).toEqual([]);
     }
+    // Any other text counts, even a reassuring one, so nothing slips through.
+    const fine = buildAttentionItem(client({ checkIns: [checkIn(1, { pain: "Left knee felt fine all week." })] }), NOW);
+    expect(fine.signals.map(signal => signal.code)).toEqual(["pain"]);
+    expect(fine.messageDraft).toContain("You mentioned “Left knee felt fine all week.” How is it");
   });
 
   it("missed sessions use the client's days per week: 0 done is high, under 70% medium, 75% fine", () => {
@@ -142,9 +146,11 @@ describe("signals", () => {
     expect(item.messageDraft).toContain("“How do I brace on deadlifts?”");
   });
 
-  it("asks for a program only while a client is new, and notices one left unchanged for six weeks", () => {
+  it("asks for a program whenever none is assigned, and notices one left unchanged for six weeks", () => {
     expect(codes(client({ addedAt: daysAgo(4), checkIns: [checkIn(1)], assignedProgramUpdatedAt: null }))).toEqual(["no_program"]);
-    expect(codes(client({ addedAt: daysAgo(40), assignedProgramUpdatedAt: null }))).toEqual([]);
+    expect(clientSignals(client({ addedAt: daysAgo(40), assignedProgramUpdatedAt: null }), NOW)).toMatchObject([
+      { code: "no_program", severity: "low", evidence: "No program assigned in CoachOS since they were added 40 days ago" },
+    ]);
     const stale = clientSignals(client({ assignedProgramUpdatedAt: daysAgo(50) }), NOW);
     expect(stale).toMatchObject([{ code: "program_stale", title: "Same program for 7 weeks" }]);
   });

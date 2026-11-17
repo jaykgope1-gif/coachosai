@@ -95,12 +95,19 @@ data behind it:
 | --- | --- | --- |
 | No check-in yet | New client, none after 5 days (high after 10) | medium / high |
 | Check-in overdue / gone quiet | Last check-in 8+ days ago (high at 14+) | medium / high |
-| Pain or a niggle | Latest check-in (last 10 days) reports one; reassuring answers like "knee felt fine" don't count | high |
+| Pain or a niggle | Latest check-in (last 10 days) says anything except a clear "none / no / n/a / all good", even "knee felt fine", so nothing slips through | high |
 | Missed sessions | Under 70% of their days per week (high at 0) | medium / high |
 | Low energy / poor sleep | 2/5 or lower | medium |
 | Sessions dropping | Fell three check-ins running, by 2+ overall | medium |
 | Check-in flagged | AI or rule flag not explained by the above | medium |
-| Asked for help, not read yet, energy sliding, no program (new clients only), same program 6+ weeks, stopped logging (14–60 days) | — | low ("If you have time") |
+| Asked for help, not read yet, energy sliding, no program assigned (any client), same program 6+ weeks, stopped logging (14–60 days) | — | low ("If you have time") |
+
+**AI on top:** the rules decide who is in the queue and why. When the coach opens "Suggested
+message", Gemini rewrites that client's next step and message from the same signals (initials
+only, never names; client text is marked as untrusted). The rule-based text shows at once and
+stays when AI is off, over the limit or failing, and the AI never overwrites what the coach has
+started typing. Each draft is one "message" request: 40 per coach per day, shown separately in
+Admin → AI usage.
 
 The week starts on Monday (server time zone, `TZ`). Marking a client Done or Not needed also marks
 the check-ins the coach saw as read; if a newer check-in arrived in the meantime the action is
@@ -109,14 +116,14 @@ refused so it can't be skipped unseen. Actions are kept per client as the coach'
 ## AI, privacy and cost
 
 AI calls go to Google Gemini (`server/ai.ts`) with an explicit output-token ceiling. Only client
-initials (never names or emails), goals, training details, injury notes, coach instructions and
-check-in answers are sent; photos and training logs never are. Every request is counted per day in
+initials (never names or emails), goals, training details, injury notes, coach instructions,
+check-in answers and the "This week" reasons are sent; photos and training logs never are. Every request is counted per day in
 Admin → AI usage.
 
 ## Beta hardening
 
 - AI allowances are kept in the database, so restarts and new IP addresses don't reset them:
-  12 program drafts and 60 summaries per coach per day (a client's check-in counts towards their
+  12 program drafts, 60 summaries and 40 "This week" message drafts per coach per day (a client's check-in counts towards their
   coach; over the limit it is saved as "summary pending"), plus a ceiling on model calls per day
   for everyone (`AI_DAILY_CALL_LIMIT`, default 600). Set a spend cap at Google as well.
 - In-memory limits for logins, public forms (check-ins: 5 per link per hour from any address),

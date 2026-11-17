@@ -85,6 +85,13 @@
       "when": 1794946101187,
       "tag": "0011_attention_actions",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1794948485014,
+      "tag": "0012_ai_message_kind",
+      "breakpoints": true
     }
   ]
 }

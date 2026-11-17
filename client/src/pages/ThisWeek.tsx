@@ -33,12 +33,12 @@ function weekLabel(iso: string): string {
   return new Date(year, month - 1, day).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 }
 
-/** The suggested message with the client's real links in place of the placeholders. */
-function messageWithLinks(item: AttentionItem): string {
+/** A message with the client's real links in place of the placeholders. */
+function messageWithLinks(text: string, checkInToken: string): string {
   const origin = window.location.origin;
-  return item.messageDraft
-    .replaceAll("{checkInLink}", `${origin}/check-in/${item.checkInToken}`)
-    .replaceAll("{logLink}", `${origin}/log/${item.checkInToken}`);
+  return text
+    .replaceAll("{checkInLink}", `${origin}/check-in/${checkInToken}`)
+    .replaceAll("{logLink}", `${origin}/log/${checkInToken}`);
 }
 
 async function copy(text: string, done: string) {
@@ -76,7 +76,24 @@ function useResolve(onChanged: () => void) {
 function QueueCard({ item, onChanged }: { item: AttentionItem; onChanged: () => void }) {
   const [, navigate] = useLocation();
   const [showMessage, setShowMessage] = useState(false);
-  const [message, setMessage] = useState(() => messageWithLinks(item));
+  const [message, setMessage] = useState(() => messageWithLinks(item.messageDraft, item.checkInToken));
+  const [edited, setEdited] = useState(false);
+  const [aiStep, setAiStep] = useState<string | null>(null);
+  const aiDraft = trpc.attention.aiDraft.useMutation({
+    onSuccess: draft => {
+      setAiStep(draft.nextStep);
+      // Never overwrite what the coach has started typing.
+      if (!edited) setMessage(messageWithLinks(draft.message, item.checkInToken));
+    },
+  });
+  const askAi = () => {
+    if (!aiDraft.isPending) aiDraft.mutate({ clientId: item.clientId });
+  };
+  const toggleMessage = () => {
+    setShowMessage(value => !value);
+    if (!showMessage && aiDraft.isIdle) askAi();
+  };
+  const aiReady = aiDraft.isSuccess;
   const [note, setNote] = useState("");
   const [choosingReason, setChoosingReason] = useState(false);
   const [allSignals, setAllSignals] = useState(false);
@@ -140,12 +157,19 @@ function QueueCard({ item, onChanged }: { item: AttentionItem; onChanged: () => 
         </div>
 
         <div className="mt-4 rounded-xl border border-lime/25 bg-lime-soft px-3 py-2.5">
-          <div className="label-caps text-lime">Next step</div>
-          <p className="mt-0.5 text-sm font-medium">{item.action.label}</p>
+          <div className="flex items-center gap-2">
+            <span className="label-caps text-lime">Next step</span>
+            {aiStep && (
+              <span className="flex items-center gap-1 rounded-full border border-lime/40 px-1.5 py-px text-[10px] font-semibold text-lime">
+                <Sparkles className="h-2.5 w-2.5" /> AI
+              </span>
+            )}
+          </div>
+          <p className="mt-0.5 text-sm font-medium">{aiStep ?? item.action.label}</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setShowMessage(value => !value)}
+              onClick={toggleMessage}
               className="flex items-center gap-1.5 rounded-lg border border-border bg-background/40 px-2.5 py-1.5 text-xs font-semibold text-soft hover:text-foreground"
               aria-expanded={showMessage}
             >
@@ -177,10 +201,35 @@ function QueueCard({ item, onChanged }: { item: AttentionItem; onChanged: () => 
                 id={`message-${item.clientId}`}
                 className="field min-h-24 text-sm leading-relaxed"
                 value={message}
-                onChange={event => setMessage(event.target.value)}
+                onChange={event => {
+                  setMessage(event.target.value);
+                  setEdited(true);
+                }}
               />
               <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-soft">Edit it, then send it in your usual messaging app.</span>
+                <span className="text-[11px] text-soft" aria-live="polite">
+                  {aiDraft.isPending ? (
+                    <span className="text-lime">Writing a personal draft with AI…</span>
+                  ) : aiReady ? (
+                    <>
+                      AI draft: check it before you send.{" "}
+                      <button type="button" onClick={askAi} className="font-semibold text-soft underline-offset-2 hover:text-foreground hover:underline">
+                        Rewrite
+                      </button>
+                    </>
+                  ) : aiDraft.isError ? (
+                    <>
+                      {aiDraft.error.message}{" "}
+                      {aiDraft.error.data?.code !== "PRECONDITION_FAILED" && (
+                        <button type="button" onClick={askAi} className="font-semibold underline-offset-2 hover:text-foreground hover:underline">
+                          Try again
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    "Edit it, then send it in your usual messaging app."
+                  )}
+                </span>
                 <button
                   type="button"
                   onClick={() => copy(message, "Message copied.")}

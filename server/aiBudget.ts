@@ -4,14 +4,15 @@ import * as db from "./db";
  * Daily AI allowances, stored in the database so they survive restarts and
  * can't be reset by switching IP address.
  *
- * - Per coach: a request is one program draft or one check-in summary (it may
+ * - Per coach: a request is one program draft, one check-in summary or one
+ *   "This week" message draft (it may
  *   make up to two model calls). Summaries of a client's own check-in count
  *   towards that client's coach, so a client link can't run up the bill.
  * - Global: a hard ceiling on model calls per day across every coach, counted
  *   from the AI usage totals (retries included). The real money backstop is
  *   still the spend cap set at Google.
  */
-export const AI_REQUESTS_PER_COACH_PER_DAY = { program: 12, summary: 60 } as const;
+export const AI_REQUESTS_PER_COACH_PER_DAY = { program: 12, summary: 60, message: 40 } as const;
 const DEFAULT_GLOBAL_CALLS_PER_DAY = 600;
 
 export type AiKind = keyof typeof AI_REQUESTS_PER_COACH_PER_DAY;
@@ -43,7 +44,9 @@ export async function reserveAiRequest(coachId: number, kind: AiKind): Promise<v
     throw new AiLimitError(
       kind === "program"
         ? `You've used today's ${AI_REQUESTS_PER_COACH_PER_DAY.program} AI program drafts. They reset at midnight.`
-        : `You've used today's ${AI_REQUESTS_PER_COACH_PER_DAY.summary} AI summaries. Check-ins are still saved; retry their summaries tomorrow.`,
+        : kind === "message"
+          ? `You've used today's ${AI_REQUESTS_PER_COACH_PER_DAY.message} AI message drafts. The suggested messages still work; AI drafts reset at midnight.`
+          : `You've used today's ${AI_REQUESTS_PER_COACH_PER_DAY.summary} AI summaries. Check-ins are still saved; retry their summaries tomorrow.`,
       "coach"
     );
   }
