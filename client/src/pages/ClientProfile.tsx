@@ -5,8 +5,10 @@ import { StatusPill } from "@/components/coach/StatusPill";
 import { flagLabel, relativeDays, shortDate } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { OUTCOME_LABEL } from "@shared/attention";
 import {
   ArrowLeft,
+  CalendarCheck,
   CheckCircle2,
   ClipboardList,
   Dumbbell,
@@ -45,6 +47,39 @@ function Card({
       </div>
       <div className="border-t border-border">{children}</div>
     </section>
+  );
+}
+
+/** What the coach did for this client in past "This week" queues: their own record. */
+function WeeklyActionsCard({ clientId }: { clientId: number }) {
+  const historyQuery = trpc.attention.history.useQuery({ clientId });
+  const history = historyQuery.data ?? [];
+  return (
+    <Card title="Your weekly actions" icon={CalendarCheck}>
+      {historyQuery.isLoading ? (
+        <div className="px-4 py-4">
+          <div className="shimmer h-10 rounded-xl" />
+        </div>
+      ) : history.length === 0 ? (
+        <p className="px-4 py-4 text-sm text-soft">
+          Nothing yet. When this client is in your <Link href="/this-week" className="font-semibold text-foreground hover:text-lime">This week</Link> list,
+          what you mark there is kept here.
+        </p>
+      ) : (
+        <ol className="divide-y divide-border">
+          {history.map(entry => (
+            <li key={entry.id} className="px-4 py-3">
+              <div className="flex items-center justify-between gap-3 text-sm">
+                <span className="font-medium">{OUTCOME_LABEL[entry.outcome]}</span>
+                <span className="text-xs text-soft">{shortDate(entry.at)}</span>
+              </div>
+              {entry.note && <p className="mt-1 text-sm text-soft-light">{entry.note}</p>}
+              {entry.signals.length > 0 && <p className="mt-1 text-xs text-soft">Why: {entry.signals.join(", ")}</p>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
   );
 }
 
@@ -628,6 +663,8 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
               </div>
             </div>
           </Card>
+
+          <WeeklyActionsCard clientId={client.id} />
 
           <DeleteClientCard clientId={client.id} clientName={client.name} />
         </div>

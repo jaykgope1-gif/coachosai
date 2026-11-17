@@ -113,6 +113,13 @@ describe("check-in flag rules (whatever the AI says)", () => {
     expect(ruleFlagReasons(fine, 4)).toEqual([]);
     expect(ruleFlagReasons({ ...fine, pain: "no" }, 4)).toEqual([]);
     expect(ruleFlagReasons({ ...fine, pain: "left knee twinges on squats" }, 4)).toEqual(["Pain or niggle reported"]);
+    // Reassuring answers aren't pain; anything that mentions a concern still is.
+    for (const fineAnswer of ["Left knee felt fine all week.", "No pain this week", "Shoulder is pain-free now", "Back feels much better"]) {
+      expect(ruleFlagReasons({ ...fine, pain: fineAnswer }, 4)).toEqual([]);
+    }
+    for (const concern of ["Knee is fine but hamstring tight", "No pain but my wrist clicks and is sore", "Shoulder", "Not great, elbow"]) {
+      expect(ruleFlagReasons({ ...fine, pain: concern }, 4)).toEqual(["Pain or niggle reported"]);
+    }
     expect(ruleFlagReasons({ ...fine, energy: 2, sleep: 1 }, 4)).toEqual(["Low energy (2/5)", "Poor sleep (1/5)"]);
     expect(ruleFlagReasons({ ...fine, sessionsCompleted: 2 }, 4)).toEqual(["2 of 4 sessions done"]);
   });

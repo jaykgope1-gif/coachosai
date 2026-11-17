@@ -124,6 +124,34 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.isSessionRevoked(sid)).toBe(true);
   });
 
+  it("keeps each coach's 'This week' queue and actions to themselves", async () => {
+    const { weekStartIso } = await import("./attention");
+    const week = weekStartIso();
+    expect((await db.getAttentionRoster(ids.coachB)).map(c => c.id)).toEqual([ids.clientB]);
+    expect(await db.getAttentionRoster(ids.coachB, ids.clientA)).toEqual([]);
+    const [alice] = await db.getAttentionRoster(ids.coachA);
+    expect(alice.checkIns.map(c => c.id)).toEqual([ids.checkInA]);
+    expect(alice.assignedProgramUpdatedAt).toBeInstanceOf(Date);
+    expect(alice.lastLoggedOn).toBe(today());
+
+    expect(await db.recordAttentionAction(ids.coachB, { clientId: ids.clientA, weekStart: week, outcome: "done", note: null, signals: [] })).toBeNull();
+    const actionId = (await db.recordAttentionAction(ids.coachA, { clientId: ids.clientA, weekStart: week, outcome: "done", note: "Called", signals: ["Reported pain or a niggle"] }))!;
+    expect(await db.listAttentionActions(ids.coachB, week)).toEqual([]);
+    expect(await db.listAttentionHistory(ids.coachB, ids.clientA)).toEqual([]);
+    expect(await db.deleteAttentionAction(ids.coachB, actionId)).toBe(false);
+    await db.markClientCheckInsRead(ids.coachB, ids.clientA, ids.checkInA);
+    expect((await db.getClientDetail(ids.coachA, ids.clientA))!.checkIns[0].isRead).toBe(false);
+
+    expect((await db.listAttentionActions(ids.coachA, week)).map(a => a.id)).toEqual([actionId]);
+    expect(await db.listAttentionHistory(ids.coachA, ids.clientA)).toMatchObject([{ id: actionId, weekStart: week, outcome: "done", note: "Called", signals: ["Reported pain or a niggle"] }]);
+    await db.markClientCheckInsRead(ids.coachA, ids.clientA, ids.checkInA - 1);
+    expect((await db.getClientDetail(ids.coachA, ids.clientA))!.checkIns[0].isRead).toBe(false);
+    await db.markClientCheckInsRead(ids.coachA, ids.clientA, ids.checkInA);
+    expect((await db.getClientDetail(ids.coachA, ids.clientA))!.checkIns[0].isRead).toBe(true);
+    expect(await db.deleteAttentionAction(ids.coachA, actionId)).toBe(true);
+    expect(await db.listAttentionActions(ids.coachA, week)).toEqual([]);
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

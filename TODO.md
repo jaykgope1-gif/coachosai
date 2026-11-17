@@ -11,6 +11,14 @@
 - [x] **Scope discipline**: no payments, billing, nutrition, messaging, native apps, video, integrations, admin panels, teams or extra settings pages.
 - [x] **No dead buttons and no placeholder text**: controls perform their intended action and there is no lorem ipsum.
 
+## Weekly attention queue ("This week")
+
+- [x] **Home screen is "This week"**: clients ranked Needs you first / This week / If you have time, each with the evidence behind every reason.
+- [x] **What to do**: a suggested next step and an editable message with the client's real check-in or log link.
+- [x] **Coach's record**: Done / Next week / Not needed (with reasons and an optional note), undo, history on the client profile.
+- [x] **Can't skip a new check-in**: handling is refused if a newer check-in arrived; a check-in after handling reopens the client.
+- [x] **Fewer false alarms**: "felt fine" pain answers and "nothing specific" help requests no longer flag (check-in flags too).
+
 ## Hardening outcomes
 
 - [x] **P0 rate limits**: all program-generation, check-in-summary/regeneration, demo-login, login, public-form-read and public-form-submit paths are limited by coach/IP or token/IP, with a friendly `TOO_MANY_REQUESTS` message; the demo is capped at 20 entries/IP/day. Limiter is single-container in-memory and is not yet distributed.

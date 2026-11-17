@@ -21,6 +21,7 @@ import { enforceLimit, requestIp } from "./limits";
 import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
 import { ruleFlagReasons } from "./checkInRules";
+import { buildWeeklyQueue, clientSignals, weekStartIso } from "./attention";
 
 /** Identical answers from the same client within this long count as one check-in. */
 const DUPLICATE_WINDOW_MS = 30 * 60 * 1000;
@@ -636,6 +637,67 @@ export const appRouter = router({
           throw error;
         }
       }),
+  }),
+
+  /** "This week": which clients need the coach, why, and what to do. */
+  attention: router({
+    week: protectedProcedure.query(async ({ ctx }) => {
+      const now = new Date();
+      const [roster, actions] = await Promise.all([
+        db.getAttentionRoster(ctx.coach.id),
+        db.listAttentionActions(ctx.coach.id, weekStartIso(now)),
+      ]);
+      return buildWeeklyQueue(roster, actions, now);
+    }),
+
+    /** Done / next week / not needed for one client this week. */
+    resolve: protectedProcedure
+      .input(
+        z.object({
+          clientId: z.number().int().positive(),
+          outcome: z.enum(["done", "snoozed", "dismissed"]),
+          note: z.string().trim().max(500).optional(),
+          /** The newest check-in the coach was looking at (null if none), so a new one can't be skipped unseen. */
+          seenCheckInId: z.number().int().positive().nullable(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const [client] = await db.getAttentionRoster(ctx.coach.id, input.clientId);
+        if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
+        const newest = client.checkIns[0]?.id ?? null;
+        if (newest !== input.seenCheckInId) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: `A new check-in from ${db.firstName(client.name)} just arrived. Have a look before marking them handled.`,
+          });
+        }
+        const now = new Date();
+        const id = await db.recordAttentionAction(ctx.coach.id, {
+          clientId: client.id,
+          weekStart: weekStartIso(now),
+          outcome: input.outcome,
+          note: input.note ? input.note : null,
+          signals: clientSignals(client, now).map(signal => signal.title),
+        });
+        // Done or not needed means the coach has seen the check-ins behind it; next week leaves them unread.
+        if (newest !== null && input.outcome !== "snoozed") {
+          await db.markClientCheckInsRead(ctx.coach.id, client.id, newest);
+        }
+        return { id: id! };
+      }),
+
+    undo: protectedProcedure
+      .input(z.object({ actionId: z.number().int().positive() }))
+      .mutation(async ({ ctx, input }) => {
+        if (!(await db.deleteAttentionAction(ctx.coach.id, input.actionId))) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "That has already been undone." });
+        }
+        return { success: true } as const;
+      }),
+
+    history: protectedProcedure
+      .input(z.object({ clientId: z.number().int().positive() }))
+      .query(({ ctx, input }) => db.listAttentionHistory(ctx.coach.id, input.clientId)),
   }),
 
   checkIns: router({

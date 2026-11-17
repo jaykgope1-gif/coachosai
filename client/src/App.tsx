@@ -16,6 +16,7 @@ import Login from "@/pages/Login";
 import NotFound from "@/pages/NotFound";
 import ProgramBuilder from "@/pages/ProgramBuilder";
 import ProgramShare from "@/pages/ProgramShare";
+import ThisWeek from "@/pages/ThisWeek";
 import { useEffect } from "react";
 import { Route, Switch, useLocation } from "wouter";
 import { AppShell } from "./components/AppShell";
@@ -70,7 +71,7 @@ function Root() {
 
   useEffect(() => {
     if (loading || error) return;
-    navigate(coach ? "/dashboard" : "/login", { replace: true });
+    navigate(coach ? "/this-week" : "/login", { replace: true });
   }, [coach, loading, error, navigate]);
 
   if (!loading && error) {
@@ -89,6 +90,11 @@ function Router() {
     <Switch>
       <Route path="/" component={Root} />
       <Route path="/login" component={Login} />
+      <Route path="/this-week">
+        <Protected>
+          <ThisWeek />
+        </Protected>
+      </Route>
       <Route path="/dashboard">
         <Protected>
           <Dashboard />

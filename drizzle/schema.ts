@@ -260,6 +260,31 @@ export const aiCoachUsage = mysqlTable(
 );
 
 /**
+ * What the coach did about a client in the weekly "This week" queue: done,
+ * moved to next week, or not needed (with an optional note). The latest row
+ * for a client in a week decides whether they're handled; older rows stay as
+ * the client's history. `signals` keeps the reasons the coach was looking at.
+ */
+export const attentionActions = mysqlTable(
+  "attentionActions",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    coachId: int("coachId").notNull(),
+    clientId: int("clientId").notNull(),
+    /** Monday of the week, server time zone. */
+    weekStart: dateOnly("weekStart").notNull(),
+    outcome: mysqlEnum("outcome", ["done", "snoozed", "dismissed"]).notNull(),
+    note: varchar("note", { length: 500 }),
+    signals: varchar("signals", { length: 500 }).notNull().default(""),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    index("attentionActions_coach_week").on(table.coachId, table.weekStart),
+    index("attentionActions_client").on(table.clientId, table.createdAt),
+  ]
+);
+
+/**
  * Sessions ended with "Log out" before they expired. A session token carries a
  * random id (sid); a listed sid is refused. Rows can go once the token expires.
  */
@@ -278,3 +303,4 @@ export type FeedbackRow = typeof feedback.$inferSelect;
 export type BodyweightLogRow = typeof bodyweightLogs.$inferSelect;
 export type LiftLogRow = typeof liftLogs.$inferSelect;
 export type ProgressPhotoRow = typeof progressPhotos.$inferSelect;
+export type AttentionActionRow = typeof attentionActions.$inferSelect;

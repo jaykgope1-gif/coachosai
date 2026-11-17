@@ -5,7 +5,7 @@ import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import type { ClientSummary } from "@shared/coach";
 import { BETA_DATA_NOTICE } from "@shared/const";
-import { AlertTriangle, ArrowRight, CircleAlert, Plus, Sparkles, Users, RotateCcw } from "lucide-react";
+import { AlertTriangle, ArrowRight, CalendarCheck, CircleAlert, Plus, Sparkles, Users, RotateCcw } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -251,7 +251,7 @@ export default function Dashboard() {
             <span className="text-lime">Everyone is on track.</span>
           ) : (
             <span className="text-danger">
-              {alerts.length} {alerts.length === 1 ? "needs" : "need"} you today.
+              {alerts.length} {alerts.length === 1 ? "needs" : "need"} attention.
             </span>
           )}
         </h1>
@@ -265,6 +265,23 @@ export default function Dashboard() {
           )}
         </p>
       </header>
+
+      {clients.length > 0 && (
+        <button
+          type="button"
+          onClick={() => navigate("/this-week")}
+          className="card-surface animate-rise group flex w-full items-center gap-3 border-lime/30 p-4 text-left transition-colors hover:bg-white/4"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-lime-soft text-lime">
+            <CalendarCheck className="h-4.5 w-4.5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold">Your week, sorted</span>
+            <span className="block text-xs text-soft">Who needs you this week, why, and what to do: start here every Monday.</span>
+          </span>
+          <ArrowRight className="h-4 w-4 shrink-0 text-soft transition-transform group-hover:translate-x-0.5" />
+        </button>
+      )}
 
       <FirstSteps clients={clients} />
 

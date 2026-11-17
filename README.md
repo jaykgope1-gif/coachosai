@@ -1,16 +1,18 @@
 # CoachOS AI (Beta)
 
-An MVP for online and in-person fitness coaches: one place for programs, check-ins and client
-progress, with AI doing the first draft of the boring parts. Every AI output is a draft for the
-coach to review.
+For fitness coaches (coaches only, not solo trainees). The promise: **every Monday, CoachOS tells
+you which clients need you this week, why, and what to do — in 5 minutes.** Programs, check-ins and
+client progress live in one place, with AI doing the first draft of the boring parts. Every AI
+output is a draft for the coach to review.
 
 ## Screens
 
 | Screen | Path | What it does |
 | --- | --- | --- |
 | Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. |
-| Dashboard | `/dashboard` | Roster with On track / Needs attention / At risk, first-steps checklist. |
-| Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, photos, delete client. |
+| This week (home) | `/this-week` | Who needs you this week, ranked, with the evidence for each reason, a suggested next step and a copyable message. Mark Done / Next week / Not needed (with a note); a new check-in reopens a handled client. |
+| Clients | `/dashboard` | Roster with On track / Needs attention / At risk, first-steps checklist. |
+| Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, your weekly actions, photos, delete client. |
 | AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign. |
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried. |
 | Account settings | `/account` | Change password, log out of all devices, delete account. |
@@ -83,6 +85,26 @@ Nothing from the Manus platform is needed.
 - `pnpm beta:invites create --label "Coach name"` — make a single-use invite (also in Admin → Beta invites).
 - `pnpm admin:set --email you@example.com` — make an account the (single) admin.
 - `node scripts/reset-demo-data.cjs` — wipe the old demo roster.
+
+## How "This week" decides
+
+Fixed rules in `server/attention.ts` (no AI, so no cost and nothing hidden). Each signal shows the
+data behind it:
+
+| Signal | Rule | Weight |
+| --- | --- | --- |
+| No check-in yet | New client, none after 5 days (high after 10) | medium / high |
+| Check-in overdue / gone quiet | Last check-in 8+ days ago (high at 14+) | medium / high |
+| Pain or a niggle | Latest check-in (last 10 days) reports one; reassuring answers like "knee felt fine" don't count | high |
+| Missed sessions | Under 70% of their days per week (high at 0) | medium / high |
+| Low energy / poor sleep | 2/5 or lower | medium |
+| Sessions dropping | Fell three check-ins running, by 2+ overall | medium |
+| Check-in flagged | AI or rule flag not explained by the above | medium |
+| Asked for help, not read yet, energy sliding, no program (new clients only), same program 6+ weeks, stopped logging (14–60 days) | — | low ("If you have time") |
+
+The week starts on Monday (server time zone, `TZ`). Marking a client Done or Not needed also marks
+the check-ins the coach saw as read; if a newer check-in arrived in the meantime the action is
+refused so it can't be skipped unseen. Actions are kept per client as the coach's own record.
 
 ## AI, privacy and cost
 

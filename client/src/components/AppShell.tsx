@@ -4,7 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@shared/const";
 import { LegalLinks } from "./LegalLinks";
-import { FileText, Gauge, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, UsersRound, Wand2, X } from "lucide-react";
+import { CalendarCheck, FileText, Gauge, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, UsersRound, Wand2, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -40,7 +40,8 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
 }
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard", short: "Clients", icon: LayoutGrid },
+  { href: "/this-week", label: "This week", short: "This week", icon: CalendarCheck },
+  { href: "/dashboard", label: "Clients", short: "Clients", icon: LayoutGrid },
   { href: "/program-builder", label: "AI Program Builder", short: "Programs", icon: Wand2 },
   { href: "/check-ins", label: "Check-ins", short: "Check-ins", icon: Inbox },
 ] as const;
@@ -63,6 +64,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     (total, client) => total + client.unreadCheckIns,
     0
   );
+  const weekQuery = trpc.attention.week.useQuery(undefined, { enabled: Boolean(coach) });
+  const needYou = (weekQuery.data?.open ?? []).filter(item => item.tier !== "if_time").length;
   const feedbackMutation = trpc.feedback.create.useMutation({
     onSuccess: () => {
       setFeedbackMessage("");
@@ -86,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh bg-background">
       {/* Desktop rail */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-border bg-[#0E1526] px-4 py-5 lg:flex">
-        <Link href="/dashboard" className="px-2">
+        <Link href="/this-week" className="px-2">
           <BrandMark />
         </Link>
         <div className="pulse-rule mt-5 ml-2" />
@@ -110,6 +113,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {item.href === "/check-ins" && unread > 0 && (
                   <span className="tnum rounded-full bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
                     {unread}
+                  </span>
+                )}
+                {item.href === "/this-week" && needYou > 0 && (
+                  <span className="tnum rounded-full bg-warn px-1.5 py-0.5 text-[10px] font-bold text-slate-ink" aria-label={`${needYou} to review`}>
+                    {needYou}
                   </span>
                 )}
               </Link>
@@ -161,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile header */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-[#0B1020]/92 px-4 py-3 backdrop-blur lg:hidden">
-        <Link href="/dashboard">
+        <Link href="/this-week">
           <BrandMark compact />
         </Link>
         <button
@@ -184,7 +192,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </main>
 
       {/* Mobile bottom tabs */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-border bg-[#0E1526]/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-border bg-[#0E1526]/97 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
         {NAV.map(item => {
           const active = location.startsWith(item.href);
           const Icon = item.icon;
@@ -201,6 +209,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {item.short}
               {item.href === "/check-ins" && unread > 0 && (
                 <span className="absolute top-1.5 right-[26%] h-1.5 w-1.5 rounded-full bg-danger" />
+              )}
+              {item.href === "/this-week" && needYou > 0 && (
+                <span className="absolute top-1.5 right-[26%] h-1.5 w-1.5 rounded-full bg-warn" />
               )}
             </Link>
           );

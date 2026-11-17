@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
@@ -6,6 +6,7 @@ import { SESSION_TIME_ZONE_SQL, dbConnectionOptions } from "./_core/dbConnection
 import {
   aiCoachUsage,
   aiUsage,
+  attentionActions,
   bodyweightLogs,
   checkIns,
   clients,
@@ -26,7 +27,10 @@ import {
   type BetaInviteRow,
   type Coach,
   type ProgramRow,
+  toDateOnly,
 } from "../drizzle/schema";
+import type { AttentionHistoryEntry, AttentionOutcome } from "@shared/attention";
+import type { AttentionActionInput, AttentionClientInput } from "./attention";
 import type {
   BodyweightLog,
   LiftLog,
@@ -1198,6 +1202,176 @@ export async function listAiUsage(days = 30) {
     .orderBy(desc(aiUsage.day), aiUsage.kind);
 }
 
+/* ------------------------------------------------------------ attention queue */
+
+/** Everything the weekly attention queue needs about each of this coach's clients, in four queries. */
+export async function getAttentionRoster(coachId: number, onlyClientId?: number): Promise<AttentionClientInput[]> {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(clients)
+    .where(onlyClientId === undefined ? eq(clients.coachId, coachId) : and(eq(clients.coachId, coachId), eq(clients.id, onlyClientId)))
+    .orderBy(clients.name);
+  if (rows.length === 0) return [];
+  const ids = rows.map(row => row.id);
+
+  const [checkInRows, programRows, weightDays, liftDays] = await Promise.all([
+    db
+      .select({
+        id: checkIns.id,
+        clientId: checkIns.clientId,
+        submittedAt: checkIns.submittedAt,
+        answers: checkIns.answers,
+        flag: checkIns.flag,
+        flagReason: checkIns.flagReason,
+        isRead: checkIns.isRead,
+      })
+      .from(checkIns)
+      .where(inArray(checkIns.clientId, ids))
+      .orderBy(desc(checkIns.submittedAt), desc(checkIns.id)),
+    db
+      .select({ clientId: programs.clientId, updatedAt: programs.updatedAt })
+      .from(programs)
+      .where(and(inArray(programs.clientId, ids), eq(programs.status, "assigned"))),
+    db
+      .select({ clientId: bodyweightLogs.clientId, day: sql<string>`max(${bodyweightLogs.loggedOn})`.mapWith(toDateOnly) })
+      .from(bodyweightLogs)
+      .where(inArray(bodyweightLogs.clientId, ids))
+      .groupBy(bodyweightLogs.clientId),
+    db
+      .select({ clientId: liftLogs.clientId, day: sql<string>`max(${liftLogs.loggedOn})`.mapWith(toDateOnly) })
+      .from(liftLogs)
+      .where(inArray(liftLogs.clientId, ids))
+      .groupBy(liftLogs.clientId),
+  ]);
+
+  const byClient = new Map<number, AttentionClientInput>();
+  for (const row of rows) {
+    byClient.set(row.id, {
+      id: row.id,
+      name: row.name,
+      isSample: row.isSample,
+      checkInToken: row.checkInToken,
+      daysPerWeek: row.daysPerWeek,
+      addedAt: new Date(row.startedOn),
+      missedCheckIns: row.missedCheckIns,
+      checkIns: [],
+      assignedProgramUpdatedAt: null,
+      lastLoggedOn: null,
+    });
+  }
+  for (const row of checkInRows) {
+    const entry = byClient.get(row.clientId);
+    // The rules look at the newest few only.
+    if (entry && entry.checkIns.length < 6) entry.checkIns.push({ ...row, submittedAt: new Date(row.submittedAt) });
+  }
+  for (const row of programRows) {
+    const entry = byClient.get(row.clientId);
+    const updated = new Date(row.updatedAt);
+    if (entry && (!entry.assignedProgramUpdatedAt || updated > entry.assignedProgramUpdatedAt)) {
+      entry.assignedProgramUpdatedAt = updated;
+    }
+  }
+  for (const row of [...weightDays, ...liftDays]) {
+    const entry = byClient.get(row.clientId);
+    if (entry && row.day && (!entry.lastLoggedOn || row.day > entry.lastLoggedOn)) entry.lastLoggedOn = row.day;
+  }
+  return rows.map(row => byClient.get(row.id)!);
+}
+
+export async function listAttentionActions(coachId: number, weekStart: string): Promise<AttentionActionInput[]> {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(attentionActions)
+    .where(and(eq(attentionActions.coachId, coachId), eq(attentionActions.weekStart, weekStart)));
+  return rows.map(row => ({
+    id: row.id,
+    clientId: row.clientId,
+    outcome: row.outcome,
+    note: row.note,
+    createdAt: new Date(row.createdAt),
+  }));
+}
+
+/** Records what the coach did for one of their clients this week. Null if the client isn't theirs. */
+export async function recordAttentionAction(
+  coachId: number,
+  input: { clientId: number; weekStart: string; outcome: AttentionOutcome; note: string | null; signals: string[] }
+): Promise<number | null> {
+  if (!(await getClientRow(coachId, input.clientId))) return null;
+  const db = await requireDb();
+  const [result] = await db
+    .insert(attentionActions)
+    .values({
+      coachId,
+      clientId: input.clientId,
+      weekStart: input.weekStart,
+      outcome: input.outcome,
+      note: input.note,
+      signals: input.signals.join(" · ").slice(0, 500),
+    })
+    .$returningId();
+  return result.id;
+}
+
+/** Removes one of this coach's actions (the "Undo" after marking a client handled). */
+export async function deleteAttentionAction(coachId: number, actionId: number): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ id: attentionActions.id })
+    .from(attentionActions)
+    .where(and(eq(attentionActions.id, actionId), eq(attentionActions.coachId, coachId)))
+    .limit(1);
+  if (rows.length === 0) return false;
+  await db.delete(attentionActions).where(and(eq(attentionActions.id, actionId), eq(attentionActions.coachId, coachId)));
+  return true;
+}
+
+/** The client's handled weeks, newest first. Empty if the client isn't this coach's. */
+export async function listAttentionHistory(coachId: number, clientId: number, limit = 20): Promise<AttentionHistoryEntry[]> {
+  const db = await requireDb();
+  const rows = await db
+    .select()
+    .from(attentionActions)
+    .where(and(eq(attentionActions.coachId, coachId), eq(attentionActions.clientId, clientId)))
+    .orderBy(desc(attentionActions.createdAt), desc(attentionActions.id))
+    .limit(limit);
+  return rows.map(row => ({
+    id: row.id,
+    weekStart: row.weekStart,
+    outcome: row.outcome,
+    note: row.note,
+    signals: row.signals ? row.signals.split(" · ").filter(Boolean) : [],
+    at: new Date(row.createdAt).toISOString(),
+  }));
+}
+
+/** Id of this client's newest check-in, or null when they have none. */
+export async function latestCheckInId(clientId: number): Promise<number | null> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ id: checkIns.id })
+    .from(checkIns)
+    .where(eq(checkIns.clientId, clientId))
+    .orderBy(desc(checkIns.submittedAt), desc(checkIns.id))
+    .limit(1);
+  return rows[0]?.id ?? null;
+}
+
+/**
+ * Marks this client's check-ins up to and including `upToId` as read: the ones
+ * the coach saw in the queue when they handled the client. Anything newer stays unread.
+ */
+export async function markClientCheckInsRead(coachId: number, clientId: number, upToId: number): Promise<void> {
+  if (!(await getClientRow(coachId, clientId))) return;
+  const db = await requireDb();
+  await db
+    .update(checkIns)
+    .set({ isRead: true })
+    .where(and(eq(checkIns.clientId, clientId), eq(checkIns.isRead, false), lte(checkIns.id, upToId)));
+}
+
 /* ------------------------------------------------------------------ deletion */
 
 /**
@@ -1213,6 +1387,7 @@ async function deleteClientsData(tx: Parameters<Parameters<Awaited<ReturnType<ty
   await tx.delete(coachNotes).where(inArray(coachNotes.clientId, ids));
   await tx.delete(bodyweightLogs).where(inArray(bodyweightLogs.clientId, ids));
   await tx.delete(liftLogs).where(inArray(liftLogs.clientId, ids));
+  await tx.delete(attentionActions).where(inArray(attentionActions.clientId, ids));
   await tx
     .update(progressPhotos)
     .set({ deleteRequestedAt: new Date() })
@@ -1237,6 +1412,7 @@ export async function deleteCoachCompletely(coachId: number): Promise<{ clients:
     await deleteClientsData(tx, ids);
     await tx.delete(feedback).where(eq(feedback.coachId, coachId));
     await tx.delete(aiCoachUsage).where(eq(aiCoachUsage.coachId, coachId));
+    await tx.delete(attentionActions).where(eq(attentionActions.coachId, coachId));
     await tx.delete(coaches).where(eq(coaches.id, coachId));
   });
   return { clients: ids.length };

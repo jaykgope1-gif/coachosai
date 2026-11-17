@@ -19,12 +19,12 @@ export default function Login() {
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!loading && coach) navigate("/dashboard", { replace: true });
+    if (!loading && coach) navigate("/this-week", { replace: true });
   }, [coach, loading, navigate]);
 
   const afterAuth = async () => {
     await refresh();
-    navigate("/dashboard", { replace: true });
+    navigate("/this-week", { replace: true });
   };
 
   const login = trpc.auth.login.useMutation({
