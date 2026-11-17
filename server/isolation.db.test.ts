@@ -246,6 +246,21 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.consumePasswordReset("d".repeat(64))).toBeNull();
   });
 
+  it("'Start fresh' removes only this coach's sample template, never their own or another coach's", async () => {
+    const day = [{ id: "d", day: "Day 1", focus: "F", exercises: [{ id: "e", name: "Squat", sets: 3, reps: "5", notes: "" }] }];
+    const mine = await db.createProgramTemplate(ids.coachA, { name: "Mine", title: "T", summary: "", coachNotes: "", days: day });
+    const { getDb } = db;
+    const { programTemplates } = await import("../drizzle/schema");
+    await (await getDb())!.insert(programTemplates).values([
+      { coachId: ids.coachA, name: "Sample A", title: "T", summary: "", coachNotes: "", days: day, isSample: true },
+      { coachId: ids.coachB, name: "Sample B", title: "T", summary: "", coachNotes: "", days: day, isSample: true },
+    ]);
+    await db.deleteSampleClients(ids.coachA);
+    expect((await db.listProgramTemplates(ids.coachA)).map(t => t.name)).toEqual(["Mine"]);
+    expect((await db.listProgramTemplates(ids.coachB)).map(t => [t.name, t.isSample])).toEqual([["Sample B", true]]);
+    await db.deleteProgramTemplate(ids.coachA, mine.id);
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

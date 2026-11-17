@@ -246,6 +246,7 @@ export type ProgramTemplate = {
   dayCount: number;
   exerciseCount: number;
   updatedAt: string;
+  isSample: boolean;
 };
 
 export type SavedProgram = {

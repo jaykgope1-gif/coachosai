@@ -668,6 +668,7 @@ export async function deleteSampleClients(coachId: number): Promise<number> {
   const db = await requireDb();
   const rows = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.coachId, coachId), eq(clients.isSample, true)));
   const ids = rows.map(row => row.id);
+  await db.delete(programTemplates).where(and(eq(programTemplates.coachId, coachId), eq(programTemplates.isSample, true)));
   if (ids.length === 0) return 0;
   // All or nothing, like deleting a client. Photo files are removed afterwards
   // by processPhotoDeletions (photoService.ts); the rows mark what to remove.
@@ -1593,6 +1594,7 @@ function toTemplate(row: typeof programTemplates.$inferSelect): ProgramTemplate 
     dayCount: row.days.length,
     exerciseCount: row.days.reduce((total, day) => total + day.exercises.length, 0),
     updatedAt: new Date(row.updatedAt).toISOString(),
+    isSample: row.isSample,
   };
 }
 

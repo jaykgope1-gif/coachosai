@@ -159,7 +159,7 @@ function QueueCard({ item, onChanged }: { item: AttentionItem; onChanged: () => 
                 check-in didn't answer {item.notEnoughData.length === 1 ? "this" : "these"}).
               </p>
             )}
-            {item.plannedVsDone && (
+            {item.plannedVsDone?.logsTraining && (
               <div className="mt-3 rounded-lg border border-border bg-white/3 px-3 py-2">
                 <div className="label-caps mb-1">Program vs logged</div>
                 <PlannedVsDone data={item.plannedVsDone} compact />

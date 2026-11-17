@@ -9,18 +9,32 @@ import {
   clients,
   coachNotes,
   coaches,
+  liftLogs,
+  programTemplates,
+  programs,
   workoutSessions,
   type Coach,
 } from "../drizzle/schema";
+import type { ProgramDay } from "@shared/coach";
+import { shiftIsoDays, todayIso, weekStartIso } from "./logs";
 import { hashPassword } from "./_core/auth";
 import { countClients, createCoach, getCoachByEmail, getDb } from "./db";
-import { SAMPLE_CLIENTS } from "./sampleData";
+import { SAMPLE_CLIENTS, SAMPLE_PRIYA_LIFTS, SAMPLE_PROGRAMS, SAMPLE_TEMPLATE, type SampleProgram } from "./sampleData";
 import { SAMPLE_SUMMARIES } from "./sampleSummaries";
 
 const DAY_MS = 1000 * 60 * 60 * 24;
 
 function daysAgo(days: number): Date {
   return new Date(Date.now() - days * DAY_MS);
+}
+
+function programDays(program: SampleProgram): ProgramDay[] {
+  return program.days.map(([day, focus, exercises], dayIndex) => ({
+    id: `s${dayIndex + 1}`,
+    day,
+    focus,
+    exercises: exercises.map(([name, reps], index) => ({ id: `s${dayIndex + 1}-${index + 1}`, name, sets: 3, reps, notes: "" })),
+  }));
 }
 
 /**
@@ -93,7 +107,52 @@ export async function seedRosterForCoach(coachId: number): Promise<void> {
     }
 
     await db.insert(coachNotes).values({ clientId: client.id, body: sample.notes });
+
+    const program = SAMPLE_PROGRAMS[sample.name];
+    if (program) {
+      const assignedAt = daysAgo(28);
+      await db.insert(programs).values({
+        clientId: client.id,
+        title: program.title,
+        summary: program.summary,
+        coachNotes: "",
+        days: programDays(program),
+        status: "assigned",
+        createdAt: assignedAt,
+        updatedAt: assignedAt,
+      });
+    }
+
+    // Priya logs her own lifts, so "Program vs logged" has a real example.
+    if (sample.name === "Priya Shah") {
+      const lastMonday = shiftIsoDays(weekStartIso(), -7);
+      const today = todayIso();
+      const rows = SAMPLE_PRIYA_LIFTS.map(([offset, exercise, weightKg]) => ({
+        clientId: client.id,
+        loggedOn: shiftIsoDays(lastMonday, offset),
+        exercise,
+        sets: 3,
+        reps: 10,
+        weightKg,
+        note: null,
+        enteredBy: "client" as const,
+        // Old enough that the client can no longer edit it.
+        createdAt: daysAgo(2),
+      })).filter(row => row.loggedOn <= today);
+      if (rows.length > 0) await db.insert(liftLogs).values(rows);
+    }
   }
+
+  const templateSource = SAMPLE_PROGRAMS[SAMPLE_TEMPLATE.program];
+  await db.insert(programTemplates).values({
+    coachId,
+    name: SAMPLE_TEMPLATE.name,
+    title: templateSource.title,
+    summary: templateSource.summary,
+    coachNotes: "Sample template: edit it or delete it.",
+    days: programDays(templateSource),
+    isSample: true,
+  });
 }
 
 /** Explicit recovery-only demo seeding; production does not call this by default. */

@@ -85,12 +85,12 @@ export const SAMPLE_CLIENTS: SampleClient[] = [
       {
         key: "marcus-1",
         daysAgo: 2,
-        read: false,
+        read: true,
         answers: {
           energy: 4,
           sessionsCompleted: 4,
           sleep: 4,
-          pain: "Left knee felt fine all week.",
+          pain: "None.",
           helpRequest: "Nothing specific — happy with the current plan.",
         },
       },
@@ -165,7 +165,7 @@ export const SAMPLE_CLIENTS: SampleClient[] = [
           sessionsCompleted: 3,
           sleep: 4,
           pain: "None.",
-          helpRequest: "Weekend eating is where I lose the plot.",
+          helpRequest: "Nothing specific.",
         },
       },
       {
@@ -284,7 +284,7 @@ export const SAMPLE_CLIENTS: SampleClient[] = [
     currentWeightKg: 75,
     sessionsPlanned: 24,
     sessionsCompleted: 12,
-    missedCheckIns: 3,
+    missedCheckIns: 0,
     startedDaysAgo: 154,
     progress: [
       { label: "Week 1", weightKg: 76.0, liftKg: 12 },
@@ -307,13 +307,13 @@ export const SAMPLE_CLIENTS: SampleClient[] = [
     checkIns: [
       {
         key: "dana-1",
-        daysAgo: 12,
+        daysAgo: 3,
         read: false,
         answers: {
           energy: 2,
           sessionsCompleted: 0,
           sleep: 2,
-          pain: "Nothing specific, I'm just exhausted.",
+          pain: "None.",
           helpRequest: "I keep missing sessions. Could we make them shorter?",
         },
       },
@@ -383,13 +383,13 @@ export const SAMPLE_CLIENTS: SampleClient[] = [
       {
         key: "sam-1",
         daysAgo: 7,
-        read: false,
+        read: true,
         answers: {
           energy: 3,
-          sessionsCompleted: 2,
+          sessionsCompleted: 3,
           sleep: 3,
-          pain: "Achilles was sore after Sunday's long run.",
-          helpRequest: "Strength work that won't flare the achilles.",
+          pain: "None.",
+          helpRequest: "Nothing this week.",
         },
       },
       {
@@ -457,7 +457,7 @@ export const SAMPLE_CLIENTS: SampleClient[] = [
       {
         key: "lena-1",
         daysAgo: 3,
-        read: false,
+        read: true,
         answers: {
           energy: 5,
           sessionsCompleted: 3,
@@ -606,13 +606,13 @@ export const SAMPLE_CLIENTS: SampleClient[] = [
       {
         key: "aisha-1",
         daysAgo: 4,
-        read: false,
+        read: true,
         answers: {
           energy: 4,
           sessionsCompleted: 2,
           sleep: 4,
           pain: "None.",
-          helpRequest: "Ideas for the weeks I can't get to the gym.",
+          helpRequest: "Nothing specific.",
         },
       },
       {
@@ -681,13 +681,13 @@ export const SAMPLE_CLIENTS: SampleClient[] = [
       {
         key: "chris-1",
         daysAgo: 5,
-        read: false,
+        read: true,
         answers: {
           energy: 3,
-          sessionsCompleted: 2,
+          sessionsCompleted: 4,
           sleep: 3,
-          pain: "Right knee feels creaky going up stairs.",
-          helpRequest: "Lower-impact conditioning options.",
+          pain: "None.",
+          helpRequest: "Nothing specific.",
         },
       },
       {
@@ -719,3 +719,117 @@ export const SAMPLE_CLIENTS: SampleClient[] = [
       "Down 4 kg and lifting more. Missed a couple of sessions around a work trip. Swap the loaded carries for the bike while the knee settles.",
   },
 ];
+/* ------------------------------------------------------------------ programs */
+
+/** [day, focus, exercises] for a sample program; each exercise is 3 sets of the reps given. */
+type SampleDay = [day: string, focus: string, exercises: [name: string, reps: string][]];
+export type SampleProgram = { title: string; summary: string; days: SampleDay[] };
+
+/**
+ * The program assigned to each sample client (assigned four weeks before
+ * seeding), so "Program vs logged" and the This week queue have something real
+ * to compare. Fictional, like the rest of the sample roster.
+ */
+export const SAMPLE_PROGRAMS: Record<string, SampleProgram> = {
+  "Marcus Reid": {
+    title: "Upper / lower hypertrophy",
+    summary: "Four days, knee-friendly squat depth on heavy days.",
+    days: [
+      ["Day 1", "Upper — Push", [["Bench press", "6-8"], ["Overhead press", "8-10"], ["Cable fly", "12-15"]]],
+      ["Day 2", "Lower — Squat focus", [["Back squat", "5-6"], ["Leg press", "10-12"], ["Leg curl", "12"]]],
+      ["Day 3", "Upper — Pull", [["Barbell row", "8"], ["Lat pulldown", "10-12"], ["Face pull", "15"]]],
+      ["Day 4", "Lower — Hinge", [["Romanian deadlift", "8"], ["Walking lunge", "10 each"], ["Calf raise", "15"]]],
+    ],
+  },
+  "Priya Shah": {
+    title: "Full body foundations",
+    summary: "Three full-body days at home with dumbbells.",
+    days: [
+      ["Day 1", "Full body A", [["Goblet squat", "10"], ["Dumbbell bench press", "10"], ["Farmer carry", "30 m"]]],
+      ["Day 2", "Full body B", [["Romanian deadlift", "10"], ["One-arm row", "10 each"], ["Dead bug", "8 each"]]],
+      ["Day 3", "Full body C", [["Split squat", "8 each"], ["Push-up", "8-12"], ["Plank", "30 s"]]],
+    ],
+  },
+  "Tom Ellery": {
+    title: "Meet prep block 2",
+    summary: "Five days building toward the meet.",
+    days: [
+      ["Day 1", "Squat — Volume", [["Back squat", "5x5"], ["Pause squat", "3"], ["Leg press", "10"]]],
+      ["Day 2", "Bench — Volume", [["Bench press", "5x5"], ["Close-grip bench", "6"], ["Dumbbell row", "10"]]],
+      ["Day 3", "Deadlift — Intensity", [["Deadlift", "3"], ["Barbell row", "6"], ["Back extension", "12"]]],
+      ["Day 4", "Squat — Intensity", [["Back squat", "3"], ["Good morning", "8"], ["Hanging leg raise", "10"]]],
+      ["Day 5", "Bench — Intensity", [["Bench press", "3"], ["Overhead press", "6"], ["Pull-up", "8"]]],
+    ],
+  },
+  "Dana Whitfield": {
+    title: "Short sessions, new-parent friendly",
+    summary: "Two 30-minute full-body sessions; core-safe.",
+    days: [
+      ["Day 1", "Full body A", [["Goblet squat", "10"], ["Incline push-up", "10"], ["Bird dog", "8 each"]]],
+      ["Day 2", "Full body B", [["Hip thrust", "12"], ["Band row", "12"], ["Suitcase carry", "20 m each"]]],
+    ],
+  },
+  "Sam Okoro": {
+    title: "Strength for runners: taper",
+    summary: "Three short strength days that fit around the run plan.",
+    days: [
+      ["Day 1", "Strength — A", [["Split squat", "6 each"], ["Single-leg calf raise", "12 each"], ["Copenhagen plank", "20 s"]]],
+      ["Day 2", "Strength — B", [["Trap-bar deadlift", "5"], ["Pull-up", "6"], ["Side plank", "30 s"]]],
+      ["Day 3", "Strength — C", [["Step-up", "8 each"], ["Push-up", "10"], ["Pallof press", "10 each"]]],
+    ],
+  },
+  "Lena Novak": {
+    title: "Full body strength 3x",
+    summary: "Linear progression on the main lifts.",
+    days: [
+      ["Day 1", "Full body — A", [["Back squat", "5"], ["Bench press", "5"], ["Farmer carry", "30 m"]]],
+      ["Day 2", "Full body — B", [["Deadlift", "5"], ["Lat pulldown", "8"], ["Plank", "40 s"]]],
+      ["Day 3", "Full body — C", [["Front squat", "5"], ["Overhead press", "5"], ["Hip thrust", "8"]]],
+    ],
+  },
+  "Josh Barrett": {
+    title: "Powerlifting peak",
+    summary: "Five-day peaking block for the meet.",
+    days: [
+      ["Day 1", "Squat — Volume", [["Back squat", "4x5"], ["Leg press", "10"]]],
+      ["Day 2", "Bench — Volume", [["Bench press", "4x5"], ["Dumbbell row", "10"]]],
+      ["Day 3", "Deadlift — Volume", [["Deadlift", "4x4"], ["Barbell row", "8"]]],
+      ["Day 4", "Squat — Intensity", [["Back squat", "2"], ["Good morning", "8"]]],
+      ["Day 5", "Bench — Intensity", [["Bench press", "2"], ["Pull-up", "8"]]],
+    ],
+  },
+  "Aisha Khan": {
+    title: "At-home strength 2x",
+    summary: "Two home sessions with bands and a kettlebell.",
+    days: [
+      ["Day 1", "At home — A", [["Kettlebell goblet squat", "10"], ["Push-up", "8"], ["Suitcase carry", "20 m each"]]],
+      ["Day 2", "At home — B", [["Kettlebell deadlift", "10"], ["Band row", "12"], ["Dead bug", "8 each"]]],
+    ],
+  },
+  "Chris Doyle": {
+    title: "Low-impact strength and conditioning",
+    summary: "Four days; knee-friendly conditioning.",
+    days: [
+      ["Day 1", "Lower — machines", [["Leg press", "10"], ["Leg curl", "12"], ["Bike intervals", "8 x 30 s"]]],
+      ["Day 2", "Upper — push/pull", [["Chest press", "10"], ["Seated row", "10"], ["Rower", "10 min"]]],
+      ["Day 3", "Lower — hinge", [["Romanian deadlift", "10"], ["Glute bridge", "12"], ["Incline walk", "15 min"]]],
+      ["Day 4", "Upper — shoulders", [["Lat pulldown", "10"], ["Dumbbell shoulder press", "10"], ["Bike", "15 min"]]],
+    ],
+  },
+};
+
+/**
+ * Lifts Priya logged herself, as [days from the Monday of last week, program
+ * day or exercise]. Weeks before last are complete; last week she logged only
+ * Day 1 (and one extra session); this week she's done Day 2. Dates in the
+ * future at seeding time are skipped.
+ */
+export const SAMPLE_PRIYA_LIFTS: [offsetFromLastMonday: number, exercise: string, weightKg: number][] = [
+  [-14, "Goblet squat", 18], [-14, "Dumbbell bench press", 14], [-12, "Romanian deadlift", 24], [-10, "Split squat", 10],
+  [-7, "Goblet squat", 20], [-7, "Dumbbell bench press", 14], [-5, "Romanian deadlift", 26], [-3, "Split squat", 10],
+  [1, "Goblet squat", 20], [1, "Dumbbell bench press", 16], [4, "Bicep curl", 8],
+  [7, "Romanian deadlift", 26], [7, "One-arm row", 16],
+];
+
+/** The sample template every new coach sees in the Program Builder. */
+export const SAMPLE_TEMPLATE = { name: "Sample · Full body foundations (3 days)", program: "Priya Shah" } as const;

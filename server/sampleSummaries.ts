@@ -14,7 +14,7 @@ export type SampleSummary = {
  */
 export const SAMPLE_SUMMARIES: Record<string, SampleSummary> = {
   "aisha-1": {
-    summary: "Aisha Khan: Consistent week. Completed 2 of 2 sessions. Energy and sleep are high. She is requesting alternative workout ideas for weeks when she cannot access the gym.",
+    summary: "Aisha Khan: consistent week. Completed 2 of 2 sessions with high energy and sleep and no pain reported.",
     flag: "ok" as const,
     flagReason: "",
   },
@@ -29,9 +29,9 @@ export const SAMPLE_SUMMARIES: Record<string, SampleSummary> = {
     flagReason: "",
   },
   "chris-1": {
-    summary: "Weekly Summary: Chris Doyle. Completed 2/4 sessions. Attention: Right knee pain reported on stairs and missed session targets. Needs lower-impact conditioning options.",
-    flag: "attention" as const,
-    flagReason: "Knee pain and missed sessions",
+    summary: "Chris Doyle: completed 4 of 4 sessions. Energy and sleep moderate, no pain reported this week.",
+    flag: "ok" as const,
+    flagReason: "",
   },
   "chris-2": {
     summary: "Weekly Summary: Chris completed 3 of 4 sessions. Energy and sleep are moderate. He is requesting help with maintaining energy levels on training days.",
@@ -89,7 +89,7 @@ export const SAMPLE_SUMMARIES: Record<string, SampleSummary> = {
     flagReason: "",
   },
   "marcus-1": {
-    summary: "Solid week for Marcus. He completed 4 of 4 sessions with high energy and sleep. His left knee felt fine all week, and he is happy to continue with the current plan.",
+    summary: "Solid week for Marcus. He completed 4 of 4 sessions with high energy and sleep, no pain reported, and he is happy to continue with the current plan.",
     flag: "ok" as const,
     flagReason: "",
   },
@@ -104,7 +104,7 @@ export const SAMPLE_SUMMARIES: Record<string, SampleSummary> = {
     flagReason: "",
   },
   "priya-1": {
-    summary: "Progressing well. Completed 3 of 3 sessions. Energy and sleep are high, though she needs support with weekend nutrition.",
+    summary: "Progressing well. Completed 3 of 3 sessions with good energy and sleep and no pain reported.",
     flag: "ok" as const,
     flagReason: "",
   },
@@ -119,9 +119,9 @@ export const SAMPLE_SUMMARIES: Record<string, SampleSummary> = {
     flagReason: "",
   },
   "sam-1": {
-    summary: "Sam Okoro: 2/3 sessions completed. Achilles soreness reported after Sunday's long run. Needs modified strength work to avoid further irritation.",
-    flag: "attention" as const,
-    flagReason: "Achilles soreness and missed session.",
+    summary: "Sam Okoro: 3 of 3 sessions completed. Energy and sleep steady and no pain reported; taper is on track.",
+    flag: "ok" as const,
+    flagReason: "",
   },
   "sam-2": {
     summary: "Sam Okoro - Marathon Strength. Completed 3 of 3 sessions. Energy and sleep are solid at 4/5 with no pain reported.",

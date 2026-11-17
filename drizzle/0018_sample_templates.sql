@@ -1,0 +1,1 @@
+ALTER TABLE `programTemplates` ADD `isSample` boolean DEFAULT false NOT NULL;

@@ -86,7 +86,10 @@ function TemplateList({ templates, onChanged }: { templates: ProgramTemplate[]; 
             ) : (
               <>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{template.name}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="truncate text-sm font-semibold">{template.name}</span>
+                    {template.isSample && <span className="shrink-0 rounded-full border border-border px-1.5 py-px text-[10px] font-semibold text-soft">Sample data</span>}
+                  </span>
                   <span className="block text-xs text-soft">
                     {template.dayCount} day{template.dayCount === 1 ? "" : "s"} · {template.exerciseCount} exercises
                   </span>

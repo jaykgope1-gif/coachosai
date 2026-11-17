@@ -162,6 +162,8 @@ export const programTemplates = mysqlTable(
     summary: text("summary").notNull(),
     coachNotes: text("coachNotes").notNull(),
     days: json<ProgramDay[]>("days").notNull(),
+    /** Comes with the sample roster; "Start fresh" removes it. */
+    isSample: boolean("isSample").notNull().default(false),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },
