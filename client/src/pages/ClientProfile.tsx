@@ -305,7 +305,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
     <div className="space-y-5">
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground"
+        className="tap gap-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         Clients
@@ -597,7 +597,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                         key={day.id}
                         className="rounded-xl border border-border bg-white/3 px-3 py-2.5"
                       >
-                        <summary className="cursor-pointer text-sm font-medium">
+                        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
                           {day.day} — {day.focus}
                           <span className="ml-2 text-xs font-normal text-soft">
                             {day.exercises.length} exercises

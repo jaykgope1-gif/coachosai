@@ -240,3 +240,34 @@
   .program-share .card-surface { border-color: #d1d5db; break-inside: avoid; }
   .program-share .text-soft, .program-share .text-soft-light { color: #4b5563 !important; }
 }
+
+/*
+ * Phones and tablets (below the desktop layout): thumb-sized targets.
+ * Every button, field, dropdown and tab is at least 44px, and fields use
+ * 16px text so iPhones don't zoom in when one is tapped. Standalone links
+ * use the `tap` class. Desktop keeps the denser layout.
+ */
+@media (max-width: 1023px) {
+  button,
+  select,
+  [role="tab"],
+  .field,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]) {
+    min-height: 44px;
+  }
+  button {
+    min-width: 44px;
+  }
+  .field,
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .tap {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

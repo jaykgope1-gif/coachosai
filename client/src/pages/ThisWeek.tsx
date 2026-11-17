@@ -123,7 +123,7 @@ function QueueCard({ item, onChanged }: { item: AttentionItem; onChanged: () => 
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
-              <Link href={`/clients/${item.clientId}`} className="text-base font-semibold hover:text-lime">
+              <Link href={`/clients/${item.clientId}`} className="tap text-base font-semibold hover:text-lime">
                 {item.clientName}
               </Link>
               {item.isSample && (

@@ -359,7 +359,7 @@ export default function Dashboard() {
         {clients.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
             <span className="text-xs text-soft">Your data is yours: clients, check-ins, logs, programs and notes as CSV files.</span>
-            <a href="/api/export" download className="flex items-center gap-1.5 text-xs font-semibold text-soft hover:text-foreground">
+            <a href="/api/export" download className="tap gap-1.5 text-xs font-semibold text-soft hover:text-foreground">
               <Download className="h-3.5 w-3.5" /> Export all data (.zip)
             </a>
           </div>

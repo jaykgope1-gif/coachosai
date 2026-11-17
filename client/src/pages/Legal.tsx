@@ -12,7 +12,7 @@ import { Link } from "wouter";
 function Page({ title, children, legal = true }: { title: string; children: React.ReactNode; legal?: boolean }) {
   return (
     <div className="mx-auto min-h-dvh w-full max-w-2xl px-5 py-8">
-      <Link href="/login">
+      <Link href="/" className="tap">
         <BrandMark compact />
       </Link>
       <h1 className="mt-6 text-2xl font-semibold">{title}</h1>

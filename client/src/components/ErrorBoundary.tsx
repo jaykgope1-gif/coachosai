@@ -59,7 +59,7 @@ class ErrorBoundary extends Component<Props, State> {
                 <RotateCcw size={16} />
                 Reload page
               </button>
-              <a href="/dashboard" className="flex items-center gap-2 rounded-lg border border-border px-4 py-2 hover:opacity-90">
+              <a href="/dashboard" className="flex min-h-11 items-center gap-2 rounded-lg border border-border px-4 py-2 hover:opacity-90">
                 Back to the dashboard
               </a>
             </div>

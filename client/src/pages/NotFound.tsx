@@ -11,14 +11,14 @@ export default function NotFound() {
         <p className="tnum mt-6 text-4xl font-semibold text-lime">404</p>
         <h1 className="mt-2 text-lg font-semibold">That page isn't part of the beta</h1>
         <p className="mt-2 text-sm text-soft">
-          CoachOS AI (Beta) has five screens: login, dashboard, client profile, program builder
-          and check-ins. Everything else lives on the roster.
+          That page doesn't exist, or the link is out of date. If a client sent you here, their
+          link may have been replaced: copy a fresh one from their profile.
         </p>
         <Link
-          href="/dashboard"
-          className="mt-5 inline-block rounded-xl bg-lime px-4 py-2.5 text-sm font-semibold text-lime-foreground"
+          href="/"
+          className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-lime px-4 text-sm font-semibold text-lime-foreground"
         >
-          Back to the dashboard
+          Go to the start
         </Link>
       </div>
     </div>

@@ -213,12 +213,12 @@ export default function Login() {
             </p>
             <p className="mt-2 text-center text-xs text-soft">
               {emailReset.data?.available ? (
-                <Link href="/forgot-password" className="font-semibold text-lime">
+                <Link href="/forgot-password" className="tap font-semibold text-lime">
                   Forgot password?
                 </Link>
               ) : (
                 <>
-                  Forgot your password? <Link href="/support" className="font-semibold text-lime">Get help</Link>
+                  Forgot your password? <Link href="/support" className="tap font-semibold text-lime">Get help</Link>
                 </>
               )}
             </p>

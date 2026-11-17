@@ -32,7 +32,7 @@ export function ForgotPasswordPage() {
           Email <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-lime">{SUPPORT_EMAIL}</a> from your account address
           and we'll set a temporary password for you.
         </p>
-        <Link href="/login" className="mt-5 inline-block text-sm font-semibold text-lime">
+        <Link href="/login" className="tap mt-5 text-sm font-semibold text-lime">
           ← Back to log in
         </Link>
       </Shell>
@@ -47,7 +47,7 @@ export function ForgotPasswordPage() {
           If {email.trim()} has a CoachOS account, a link to choose a new password is on its way. It works once and expires in 30
           minutes. Check your spam folder if it doesn't arrive in a few minutes.
         </p>
-        <Link href="/login" className="mt-5 inline-block text-sm font-semibold text-lime">
+        <Link href="/login" className="tap mt-5 text-sm font-semibold text-lime">
           ← Back to log in
         </Link>
       </Shell>
@@ -90,7 +90,7 @@ export function ForgotPasswordPage() {
           Send reset link
         </button>
       </form>
-      <Link href="/login" className="mt-5 inline-block text-sm font-semibold text-soft hover:text-foreground">
+      <Link href="/login" className="tap mt-5 text-sm font-semibold text-soft hover:text-foreground">
         ← Back to log in
       </Link>
     </Shell>

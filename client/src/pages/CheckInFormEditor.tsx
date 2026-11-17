@@ -87,8 +87,8 @@ function QuestionEditor({
           </>
         )}
         {(question.type === "text" || question.type === "yesno") && (
-          <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input type="checkbox" checked={question.required} onChange={event => onChange({ required: event.target.checked })} className="h-4 w-4 accent-[var(--brand-lime)]" />
+          <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2">
+            <input type="checkbox" checked={question.required} onChange={event => onChange({ required: event.target.checked })} className="h-5 w-5 accent-[var(--brand-lime)]" />
             The client must answer this one
           </label>
         )}
@@ -130,7 +130,7 @@ export default function CheckInFormEditor() {
 
   return (
     <div className="space-y-5">
-      <Link href="/check-ins" className="inline-flex items-center gap-1.5 text-xs font-semibold text-soft hover:text-foreground">
+      <Link href="/check-ins" className="tap gap-1.5 text-xs font-semibold text-soft hover:text-foreground">
         <ArrowLeft className="h-3.5 w-3.5" /> Check-ins
       </Link>
       <header className="animate-rise">

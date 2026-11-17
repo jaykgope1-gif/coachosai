@@ -320,7 +320,7 @@ export default function ClientLog({ token }: { token: string }) {
       </section>
 
       <p className="mt-5 text-center text-sm">
-        <Link href={`/check-in/${token}`} className="font-semibold text-lime">
+        <Link href={`/check-in/${token}`} className="tap font-semibold text-lime">
           Weekly check-in →
         </Link>
       </p>

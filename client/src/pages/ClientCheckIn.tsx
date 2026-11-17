@@ -248,7 +248,7 @@ function CheckInForm({
           It takes about a minute. Your answers go straight to your coach. Your plan has {daysPerWeek}{" "}
           {daysPerWeek === 1 ? "session" : "sessions"} a week.
         </p>
-        <Link href={`/log/${token}`} className="mt-3 inline-block text-sm font-semibold text-lime">
+        <Link href={`/log/${token}`} className="tap mt-3 inline-block text-sm font-semibold text-lime">
           Log your weight and lifts instead →
         </Link>
       </header>

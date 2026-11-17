@@ -170,19 +170,36 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile header */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-border bg-[#0B1020]/92 px-4 py-3 backdrop-blur lg:hidden">
-        <Link href="/this-week">
+        <Link href="/this-week" className="tap">
           <BrandMark compact />
         </Link>
-        <button
-          type="button"
-          onClick={logout}
-          aria-label="Log out"
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-soft"
-        >
-          <LogOut className="h-4 w-4" />
-        </button>
-        {coach?.isAdmin && <Link href="/admin/invites" aria-label="Admin" className="mr-2 text-soft"><ShieldCheck className="h-4 w-4" /></Link>}
-        <Link href="/account" aria-label="Account settings" className="mr-2 text-xs font-semibold text-soft">Account</Link>
+        <div className="flex items-center gap-1">
+          {/* In the header, not floating: a floating button covered controls near the bottom of the screen. */}
+          <button
+            type="button"
+            onClick={() => setFeedbackOpen(true)}
+            aria-label="Send feedback"
+            className="flex h-11 w-11 items-center justify-center rounded-xl text-lime"
+          >
+            <MessageSquare className="h-4 w-4" />
+          </button>
+          <Link href="/account" aria-label="Account settings" className="tap justify-center rounded-xl px-2 text-xs font-semibold text-soft">
+            Account
+          </Link>
+          {coach?.isAdmin && (
+            <Link href="/admin/invites" aria-label="Admin" className="tap justify-center rounded-xl text-soft">
+              <ShieldCheck className="h-4 w-4" />
+            </Link>
+          )}
+          <button
+            type="button"
+            onClick={logout}
+            aria-label="Log out"
+            className="flex h-11 w-11 items-center justify-center rounded-full border border-border text-soft"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
       </header>
 
       <main className="lg:pl-[248px]">
@@ -219,9 +236,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      <button type="button" onClick={() => setFeedbackOpen(true)} className="fixed right-4 bottom-16 z-20 flex items-center gap-1.5 rounded-full border border-lime/40 bg-[#0E1526] px-3 py-2 text-xs font-semibold text-lime shadow-lg lg:hidden">
-        <MessageSquare className="h-3.5 w-3.5" /> Feedback
-      </button>
 
       {feedbackOpen && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-4 sm:items-center">
