@@ -89,6 +89,12 @@ describe("This week routes", () => {
     expect(db.markClientCheckInsRead).toHaveBeenCalledWith(7, 11, 501);
   });
 
+  it("'not needed' keeps the reason as the note and marks the check-ins seen", async () => {
+    await caller().attention.resolve({ clientId: 11, outcome: "dismissed", note: "Client is on a planned break", seenCheckInId: 501 });
+    expect(db.recordAttentionAction).toHaveBeenCalledWith(7, expect.objectContaining({ outcome: "dismissed", note: "Client is on a planned break" }));
+    expect(db.markClientCheckInsRead).toHaveBeenCalledWith(7, 11, 501);
+  });
+
   it("'next week' leaves check-ins unread", async () => {
     await caller().attention.resolve({ clientId: 11, outcome: "snoozed", seenCheckInId: 501 });
     expect(db.recordAttentionAction).toHaveBeenCalledWith(7, expect.objectContaining({ outcome: "snoozed", note: null }));

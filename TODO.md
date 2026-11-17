@@ -36,6 +36,15 @@
 - [x] **Custom check-in questions**: per-coach form with 1–5 scale, number, short text and yes/no; default five kept; consent, honeypot and limits unchanged; signals and AI still work, with "Not enough data" when a standard question is missing.
 - [x] **Password reset by email**: Resend (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`), hashed single-use 30-minute links, rate-limited, same answer whether or not the account exists; hidden when not configured (founder reset stays).
 
+## Phase 4: display and design
+
+- [x] **Landing page** at `/`: headline, three benefits, This week picture with labelled fictional clients, "Join the beta" sign-ups (consent, honeypot, rate limit; Admin → Beta sign-ups), Log in, legal footer; no testimonials, counts or results.
+- [x] **Clients page**: "Needs you this week" count first, then search and sorting; status reasons always in words and consistent with This week.
+- [x] **Client profile tabs**: Overview · Training · Check-ins · Notes.
+- [x] **Client pages**: coach name and optional logo (Account settings; validated, re-encoded); program page cleaned up; pages load on demand (about 130 KB for a client).
+- [x] **Mobile**: all 27 screens at 375px: no sideways scrolling, 0 targets under 44px, bottom nav and one-thumb forms checked; floating Feedback button moved into the header.
+- [x] **Sample data**: 4 clients need you, planned vs done (Priya), a sample template; `pnpm sample:load`.
+
 ## Hardening outcomes
 
 - [x] **P0 rate limits**: all program-generation, check-in-summary/regeneration, demo-login, login, public-form-read and public-form-submit paths are limited by coach/IP or token/IP, with a friendly `TOO_MANY_REQUESTS` message; the demo is capped at 20 entries/IP/day. Limiter is single-container in-memory and is not yet distributed.

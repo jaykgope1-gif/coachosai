@@ -648,6 +648,7 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        limited("clientImport", null, ctx.coach.id);
         const values = [];
         for (const [index, raw] of input.rows.entries()) {
           const checked = validateClientRow(raw);

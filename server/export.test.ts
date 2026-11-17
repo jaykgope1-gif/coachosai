@@ -154,4 +154,12 @@ describe("adding and importing clients", () => {
     });
     expect(db.createClients).toHaveBeenCalledTimes(1);
   });
+
+  it("allows 20 imports per coach an hour", async () => {
+    const { resetLimitsForTests } = await import("./limits");
+    resetLimitsForTests();
+    const rows = [{ name: "Alex", goal: "Strength", experienceLevel: "Beginner", daysPerWeek: "3" }];
+    for (let i = 0; i < 20; i++) await caller().clients.importMany({ rows });
+    await expect(caller().clients.importMany({ rows })).rejects.toMatchObject({ code: "TOO_MANY_REQUESTS" });
+  });
 });

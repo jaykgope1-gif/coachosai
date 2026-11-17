@@ -9,17 +9,18 @@ output is a draft for the coach to review.
 
 | Screen | Path | What it does |
 | --- | --- | --- |
+| Home | `/` | Logged-out visitors: landing page (headline, three benefits, a picture of This week with fictional sample clients, "Join the beta" email sign-up, Log in). Logged-in coaches go to This week. |
 | Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. "Forgot password?" appears when reset emails are set up. |
 | Forgot / reset password | `/forgot-password`, `/reset-password/:token` | Emailed link (Resend), single use, 30 minutes; same answer whether or not the email has an account. |
 | This week (home) | `/this-week` | Who needs you this week, ranked, with the evidence for each reason, a suggested next step and a copyable message. Mark Done / Next week / Not needed (with a note); a new check-in reopens a handled client. |
-| Clients | `/dashboard` | Roster with On track / Needs attention / At risk, first-steps checklist, CSV import (template, preview with errors) and "Export all data". |
-| Client profile | `/clients/:id` | Goals, progress chart, program vs logged (last week and this week, day by day), training logs (the coach can add weigh-ins, lifts and sessions a client sent another way, e.g. WhatsApp), check-ins, notes, your weekly actions, photos, delete client. Contact details (optional email and phone) stay hidden until "show"; an overdue check-in offers "Remind on WhatsApp" (or "Copy message" without a phone). |
+| Clients | `/dashboard` | "Needs you this week" count (links to This week), then every client with search and sorting (status, name, last check-in, adherence). Each status shows its reason in words, from the same rules as This week. CSV import (template, preview with errors), "Export all data", first-steps checklist. |
+| Client profile | `/clients/:id` | Tabs: **Overview** (status and every reason, program vs logged, latest check-in, your weekly actions, goals, client links) · **Training** (program, progress chart, sessions, weigh-ins, lifts, photos) · **Check-ins** · **Notes** (and delete client). Includes goals, progress chart, program vs logged (last week and this week, day by day), training logs (the coach can add weigh-ins, lifts and sessions a client sent another way, e.g. WhatsApp), check-ins, notes, your weekly actions, photos, delete client. Contact details (optional email and phone) stay hidden until "show"; an overdue check-in offers "Remind on WhatsApp" (or "Copy message" without a phone). |
 | AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign; or start from one of the coach's templates (no AI). Save any program as a template; rename and delete them under "Your templates". |
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried. |
 | Check-in questions | `/check-ins/form` | The coach's own form: reword, reorder, add (1–5 scale, number, short text, yes/no) or remove questions; reset to the default five. |
-| Account settings | `/account` | Change password, log out of all devices, export all data (zip of CSVs), delete account. |
-| Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
-| Admin (founder) | `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, password resets, AI usage, tester feedback. |
+| Account settings | `/account` | Your logo for client pages, change password, log out of all devices, export all data (zip of CSVs), delete account. |
+| Client pages (no login) | `/check-in/:token`, `/log/:token`, `/program/:token` | Weekly check-in form, training log (+ photos when enabled) and assigned program, each headed with the coach's name and logo. Built for phones: each page loads on its own (about 130 KB). |
+| Admin (founder) | `/admin/invites`, `/admin/signups`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, landing-page beta sign-ups, password resets, AI usage, tester feedback. |
 | Terms / Privacy / Support | `/terms`, `/privacy`, `/support` | Draft wording for professional review. |
 
 ## Running it locally
@@ -32,6 +33,16 @@ pnpm db:migrate   # apply the database migrations in drizzle/
 pnpm dev          # http://localhost:3000
 ```
 
+To see the app with realistic data, sign up (create an invite first with
+`pnpm beta:invites create --label "Me"`), then load the labelled sample roster into your account:
+
+```sh
+pnpm sample:load --email you@example.com
+```
+
+It adds 9 fictional clients (4 need you this week), their programs, check-ins, one client's logged
+lifts for "Program vs logged", and a sample template. Clients → **Start fresh** removes it all.
+
 `pnpm check` typechecks, `pnpm test` runs the tests, `pnpm build` produces the production bundle
 and `pnpm start` runs it (Express serves `dist/public`).
 
@@ -43,7 +54,8 @@ the migrations, and removes everything it adds. Run it before every deploy.
 **Hosting:** see [DEPLOY.md](DEPLOY.md) (hosting choice, production settings, backups and a
 test restore) and [FIRST_RUN_CHECKLIST.md](FIRST_RUN_CHECKLIST.md). The Docker image applies
 migrations on start (`node scripts/migrate.mjs`, also `pnpm db:migrate:prod`), and the admin
-helpers are bundled as `node dist/scripts/manage-beta-invites.js` and `node dist/scripts/set-admin.js`.
+helpers are bundled as `node dist/scripts/manage-beta-invites.js`, `node dist/scripts/set-admin.js`
+and `node dist/scripts/load-sample-data.js`.
 
 ## Environment variables
 
@@ -141,6 +153,13 @@ Admin → AI usage.
 The week starts on Monday (server time zone, `TZ`). Marking a client Done or Not needed also marks
 the check-ins the coach saw as read; if a newer check-in arrived in the meantime the action is
 refused so it can't be skipped unseen. Actions are kept per client as the coach's own record.
+
+## Design and phones
+
+Dark navy, white text, electric lime, soft grey, Inter and rounded cards throughout. Every screen
+was checked at 375px wide: no sideways scrolling, and below the desktop layout every button, field,
+tab and standalone link is at least 44px (fields use 16px text so iPhones don't zoom). The coach's
+logo (Account settings) is re-saved as a small WebP; SVG isn't accepted.
 
 ## AI, privacy and cost
 
