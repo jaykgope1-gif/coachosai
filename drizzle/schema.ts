@@ -325,6 +325,24 @@ export const attentionActions = mysqlTable(
   ]
 );
 
+/** Binary column (the coach's small logo). */
+const mediumBlob = (name: string) =>
+  customType<{ data: Buffer; driverData: Buffer }>({
+    dataType: () => "mediumblob",
+    toDriver: value => value,
+    fromDriver: value => (Buffer.isBuffer(value) ? value : Buffer.from(value as unknown as Uint8Array)),
+  })(name);
+
+/**
+ * The coach's logo, shown on the pages their clients see. Re-encoded to a
+ * small WebP on upload (see server/coachLogo.ts), so it's only a few KB.
+ */
+export const coachLogos = mysqlTable("coachLogos", {
+  coachId: int("coachId").primaryKey(),
+  image: mediumBlob("image").notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
 /**
  * People who asked to join the beta from the landing page. Only the founder
  * (admin) can see them. One row per email; asking again changes nothing.

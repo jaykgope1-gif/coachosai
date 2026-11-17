@@ -1,31 +1,37 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCoach } from "@/hooks/useCoach";
-import Account from "@/pages/Account";
-import AdminAiUsage from "@/pages/AdminAiUsage";
-import AdminCoaches from "@/pages/AdminCoaches";
-import AdminFeedback from "@/pages/AdminFeedback";
-import AdminInvites from "@/pages/AdminInvites";
-import AdminSignups from "@/pages/AdminSignups";
-import Landing from "@/pages/Landing";
-import CheckIns from "@/pages/CheckIns";
-import CheckInFormEditor from "@/pages/CheckInFormEditor";
-import ClientCheckIn from "@/pages/ClientCheckIn";
-import ClientLog from "@/pages/ClientLog";
-import ClientProfile from "@/pages/ClientProfile";
-import Dashboard from "@/pages/Dashboard";
-import { PrivacyPage, SupportPage, TermsPage } from "@/pages/Legal";
-import Login from "@/pages/Login";
-import NotFound from "@/pages/NotFound";
-import { ForgotPasswordPage, ResetPasswordPage } from "@/pages/PasswordReset";
-import ProgramBuilder from "@/pages/ProgramBuilder";
-import ProgramShare from "@/pages/ProgramShare";
-import ThisWeek from "@/pages/ThisWeek";
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { Route, Switch, useLocation } from "wouter";
 import { AppShell } from "./components/AppShell";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+
+// Each page loads only when it's visited, so a client opening their check-in link
+// on a phone downloads that page, not the coach's whole app.
+const Account = lazy(() => import("@/pages/Account"));
+const AdminAiUsage = lazy(() => import("@/pages/AdminAiUsage"));
+const AdminCoaches = lazy(() => import("@/pages/AdminCoaches"));
+const AdminFeedback = lazy(() => import("@/pages/AdminFeedback"));
+const AdminInvites = lazy(() => import("@/pages/AdminInvites"));
+const AdminSignups = lazy(() => import("@/pages/AdminSignups"));
+const Landing = lazy(() => import("@/pages/Landing"));
+const CheckIns = lazy(() => import("@/pages/CheckIns"));
+const CheckInFormEditor = lazy(() => import("@/pages/CheckInFormEditor"));
+const ClientCheckIn = lazy(() => import("@/pages/ClientCheckIn"));
+const ClientLog = lazy(() => import("@/pages/ClientLog"));
+const ClientProfile = lazy(() => import("@/pages/ClientProfile"));
+const Dashboard = lazy(() => import("@/pages/Dashboard"));
+const Login = lazy(() => import("@/pages/Login"));
+const NotFound = lazy(() => import("@/pages/NotFound"));
+const ProgramBuilder = lazy(() => import("@/pages/ProgramBuilder"));
+const ProgramShare = lazy(() => import("@/pages/ProgramShare"));
+const ThisWeek = lazy(() => import("@/pages/ThisWeek"));
+const ForgotPasswordPage = lazy(() => import("@/pages/PasswordReset").then(module => ({ default: module.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import("@/pages/PasswordReset").then(module => ({ default: module.ResetPasswordPage })));
+const PrivacyPage = lazy(() => import("@/pages/Legal").then(module => ({ default: module.PrivacyPage })));
+const SupportPage = lazy(() => import("@/pages/Legal").then(module => ({ default: module.SupportPage })));
+const TermsPage = lazy(() => import("@/pages/Legal").then(module => ({ default: module.TermsPage })));
 
 /** Shown when the session can't be checked (server or database unreachable): not a reason to log out. */
 function ConnectionProblem({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -66,7 +72,12 @@ function Protected({ children }: { children: React.ReactNode }) {
     );
   }
   if (!coach) return null;
-  return <AppShell>{children}</AppShell>;
+  // Pages load on demand; keep the shell (nav) on screen while one loads.
+  return (
+    <AppShell>
+      <Suspense fallback={<div className="shimmer h-64 rounded-2xl" role="status" aria-label="Loading" />}>{children}</Suspense>
+    </AppShell>
+  );
 }
 
 function Root() {
@@ -90,8 +101,17 @@ function Root() {
   );
 }
 
+function PageLoading() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center" role="status" aria-label="Loading">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-lime" />
+    </div>
+  );
+}
+
 function Router() {
   return (
+    <Suspense fallback={<PageLoading />}>
     <Switch>
       <Route path="/" component={Root} />
       <Route path="/login" component={Login} />
@@ -183,6 +203,7 @@ function Router() {
       <Route path="/support" component={SupportPage} />
       <Route component={NotFound} />
     </Switch>
+    </Suspense>
   );
 }
 

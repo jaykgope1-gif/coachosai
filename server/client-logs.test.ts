@@ -4,6 +4,7 @@ process.env.APP_SESSION_SECRET = "test-session-secret-that-is-at-least-64-charac
 
 vi.mock("./db", async importOriginal => ({
   ...(await importOriginal<typeof import("./db")>()),
+  getCoachLogo: vi.fn(async () => null),
   getClientByToken: vi.fn(),
   getCoachName: vi.fn(),
   listClientLogs: vi.fn(),
@@ -53,7 +54,7 @@ describe("client logging link", () => {
     expect(view.firstName).toBe("Sam");
     expect(view.coachName).toBe("Coach Alex");
     expect(view.suggestions).toEqual(["Back squat", "Bench press"]);
-    expect(Object.keys(view).sort()).toEqual(["bodyweights", "coachName", "firstName", "lifts", "photos", "suggestions", "today"]);
+    expect(Object.keys(view).sort()).toEqual(["bodyweights", "coachLogo", "coachName", "firstName", "lifts", "photos", "suggestions", "today"]);
     // Only a count about photos, never the photos themselves.
     expect(Object.keys(view.photos).sort()).toEqual(["count", "enabled", "max"]);
     expect(db.listClientLogs).toHaveBeenCalledWith(5, expect.any(String));

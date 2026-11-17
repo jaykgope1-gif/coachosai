@@ -141,6 +141,13 @@
       "when": 1794952443137,
       "tag": "0019_beta_signups",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1794952626667,
+      "tag": "0020_coach_logos",
+      "breakpoints": true
     }
   ]
 }

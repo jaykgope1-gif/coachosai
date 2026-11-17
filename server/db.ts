@@ -20,6 +20,7 @@ import {
   programTemplates,
   passwordResets,
   betaSignups,
+  coachLogos,
   progressPhotos,
   revokedSessions,
   workoutSessions,
@@ -44,6 +45,7 @@ import {
   type AttentionClientInput,
 } from "./attention";
 import { plannedVsDone } from "./plannedVsDone";
+import { logoDataUrl } from "./coachLogo";
 import type {
   BodyweightLog,
   LiftLog,
@@ -710,6 +712,8 @@ export type PublicProgram = {
   clientFirstName: string;
   clientGoal: string;
   coachName: string;
+  /** The coach's logo as a data URL, or null. */
+  coachLogo: string | null;
   updatedAt: string;
 };
 
@@ -737,6 +741,7 @@ export async function getPublicProgram(shareToken: string): Promise<PublicProgra
     clientFirstName: firstName(row.client.name),
     clientGoal: row.client.goal,
     coachName: await getCoachName(row.client.coachId),
+    coachLogo: logoDataUrl(await getCoachLogo(row.client.coachId)),
     updatedAt: new Date(row.program.updatedAt).toISOString(),
   };
 }
@@ -1557,6 +1562,24 @@ export async function markClientCheckInsRead(coachId: number, clientId: number, 
     .where(and(eq(checkIns.clientId, clientId), eq(checkIns.isRead, false), lte(checkIns.id, upToId)));
 }
 
+/* ---------------------------------------------------------------- coach logo */
+
+export async function getCoachLogo(coachId: number): Promise<Buffer | null> {
+  const db = await requireDb();
+  const rows = await db.select({ image: coachLogos.image }).from(coachLogos).where(eq(coachLogos.coachId, coachId)).limit(1);
+  return rows[0]?.image ?? null;
+}
+
+export async function saveCoachLogo(coachId: number, image: Buffer): Promise<void> {
+  const db = await requireDb();
+  await db.insert(coachLogos).values({ coachId, image }).onDuplicateKeyUpdate({ set: { image } });
+}
+
+export async function deleteCoachLogo(coachId: number): Promise<void> {
+  const db = await requireDb();
+  await db.delete(coachLogos).where(eq(coachLogos.coachId, coachId));
+}
+
 /* ------------------------------------------------------------- beta signups */
 
 /** Saves a landing-page signup; the same email again changes nothing. */
@@ -1783,6 +1806,7 @@ export async function deleteCoachCompletely(coachId: number): Promise<{ clients:
     await tx.delete(programTemplates).where(eq(programTemplates.coachId, coachId));
     await tx.delete(checkInForms).where(eq(checkInForms.coachId, coachId));
     await tx.delete(passwordResets).where(eq(passwordResets.coachId, coachId));
+    await tx.delete(coachLogos).where(eq(coachLogos.coachId, coachId));
     await tx.delete(coaches).where(eq(coaches.id, coachId));
   });
   return { clients: ids.length };

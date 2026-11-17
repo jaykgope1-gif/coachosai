@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/AppShell";
+import { ClientPageHeader } from "@/components/ClientPageHeader";
 import { LegalLinks } from "@/components/LegalLinks";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -173,7 +174,21 @@ function QuestionField({ question, value, onChange }: { question: CheckInQuestio
   );
 }
 
-function CheckInForm({ token, clientName, coachName, daysPerWeek, questions }: { token: string; clientName: string; coachName: string; daysPerWeek: number; questions: CheckInQuestion[] }) {
+function CheckInForm({
+  token,
+  clientName,
+  coachName,
+  coachLogo,
+  daysPerWeek,
+  questions,
+}: {
+  token: string;
+  clientName: string;
+  coachName: string;
+  coachLogo: string | null;
+  daysPerWeek: number;
+  questions: CheckInQuestion[];
+}) {
   const draftKey = `coachos-checkin-draft:${token}`;
   const [answers, setAnswers] = useState<Draft>(() => readDraft(draftKey, questions));
   const [website, setWebsite] = useState("");
@@ -224,9 +239,8 @@ function CheckInForm({ token, clientName, coachName, daysPerWeek, questions }: {
 
   return (
     <div className="mx-auto min-h-dvh w-full max-w-lg px-5 py-8">
-      <BrandMark compact />
+      <ClientPageHeader coachName={coachName} coachLogo={coachLogo} label="Weekly check-in" />
       <header className="mt-6">
-        <p className="label-caps">{coachName} · weekly check-in</p>
         <h1 className="mt-2 text-2xl font-semibold">
           {count === 1 ? "One quick question" : `${NUMBER_WORDS[count] ?? count} quick questions`}, {first}.
         </h1>

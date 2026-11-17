@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/AppShell";
+import { ClientPageHeader } from "@/components/ClientPageHeader";
 import { LegalLinks } from "@/components/LegalLinks";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { shortDate } from "@/lib/format";
@@ -105,7 +106,7 @@ export default function ClientLog({ token }: { token: string }) {
     );
   }
 
-  const { firstName, coachName, suggestions, bodyweights, lifts } = view.data;
+  const { firstName, coachName, coachLogo, suggestions, bodyweights, lifts } = view.data;
   const liftForm = lift ?? emptyLift(today);
   const setLiftField = (key: keyof LiftForm, value: string) => setLift({ ...liftForm, [key]: value });
   const busy = logBodyweight.isPending || logLift.isPending || updateLift.isPending || deleteEntry.isPending;
@@ -150,9 +151,8 @@ export default function ClientLog({ token }: { token: string }) {
 
   return (
     <div className="mx-auto min-h-dvh w-full max-w-lg px-5 py-8">
-      <BrandMark compact />
+      <ClientPageHeader coachName={coachName} coachLogo={coachLogo} label="Your training log" />
       <header className="mt-6">
-        <p className="label-caps">{coachName} · training log</p>
         <h1 className="mt-2 text-2xl font-semibold">Log your training, {firstName}.</h1>
         <p className="mt-2 text-sm text-soft">
           Your coach sees these entries. You can fix an entry for 24 hours after saving it.

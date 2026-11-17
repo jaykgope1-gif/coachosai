@@ -272,6 +272,18 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.deleteBetaSignup(mine[0].id)).toBe(false);
   });
 
+  it("keeps each coach's logo to their own client pages", async () => {
+    await db.saveCoachLogo(ids.coachA, Buffer.from("logo-A"));
+    await db.saveCoachLogo(ids.coachA, Buffer.from("logo-A2"));
+    expect((await db.getCoachLogo(ids.coachA))?.toString()).toBe("logo-A2");
+    expect(await db.getCoachLogo(ids.coachB)).toBeNull();
+    await db.deleteCoachLogo(ids.coachB);
+    expect((await db.getCoachLogo(ids.coachA))?.toString()).toBe("logo-A2");
+    expect((await db.getPublicProgram((await db.createProgramShare(ids.coachA, ids.programA))!))?.coachLogo).toBe(`data:image/webp;base64,${Buffer.from("logo-A2").toString("base64")}`);
+    await db.deleteCoachLogo(ids.coachA);
+    expect(await db.getCoachLogo(ids.coachA)).toBeNull();
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

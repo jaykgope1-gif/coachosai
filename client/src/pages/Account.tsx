@@ -1,7 +1,8 @@
 import { useCoach } from "@/hooks/useCoach";
 import { trpc } from "@/lib/trpc";
 import { MIN_PASSWORD_LENGTH } from "@shared/const";
-import { AlertTriangle, Download, KeyRound, Loader2, MonitorSmartphone, UserRound } from "lucide-react";
+import { AlertTriangle, Download, ImageUp, KeyRound, Loader2, MonitorSmartphone, UserRound } from "lucide-react";
+import { initials } from "@/lib/format";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -93,6 +94,80 @@ function LogoutEverywhere() {
 }
 
 /** The logged-in coach's account settings, including permanent account deletion. */
+const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const LOGO_MAX_BYTES = 500 * 1024;
+
+/** The logo clients see on their check-in, training log and program pages. */
+function CoachLogo({ coachName }: { coachName: string }) {
+  const logoQuery = trpc.account.logo.useQuery();
+  const utils = trpc.useUtils();
+  const [problem, setProblem] = useState<string | null>(null);
+  const done = (message: string) => () => {
+    setProblem(null);
+    void utils.account.logo.invalidate();
+    toast.success(message);
+  };
+  const upload = trpc.account.uploadLogo.useMutation({ onSuccess: done("Logo saved. Your clients see it on their pages."), onError: error => setProblem(error.message) });
+  const remove = trpc.account.removeLogo.useMutation({ onSuccess: done("Logo removed."), onError: error => setProblem(error.message) });
+  const logo = logoQuery.data?.logo ?? null;
+
+  const choose = (file: File) => {
+    if (!LOGO_TYPES.includes(file.type)) return setProblem("Please choose a PNG, JPEG or WebP image.");
+    if (file.size > LOGO_MAX_BYTES) return setProblem("That image is over 500 KB. Please choose a smaller one.");
+    const reader = new FileReader();
+    reader.onload = () => upload.mutate({ dataBase64: String(reader.result).split(",")[1] ?? "" });
+    reader.onerror = () => setProblem("Couldn't read that file. Please try another.");
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <section className="card-surface animate-rise p-5">
+      <div className="flex items-center gap-2">
+        <ImageUp className="h-4 w-4 text-soft" />
+        <h2 className="text-sm font-semibold">Your logo (optional)</h2>
+      </div>
+      <p className="mt-2 text-sm text-soft">
+        Shown with your name on your clients' check-in, training log and program pages. PNG, JPEG or WebP, up to 500 KB; we resize
+        it to a small square-ish image.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        {logo ? (
+          <img src={logo} alt="Your logo" className="h-14 w-14 rounded-xl bg-white/5 object-contain" />
+        ) : (
+          <span className="flex h-14 w-14 items-center justify-center rounded-xl bg-lime text-base font-bold text-lime-foreground" aria-label="No logo: your initials are shown">
+            {initials(coachName)}
+          </span>
+        )}
+        <label className="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-border px-3.5 text-sm font-semibold text-soft hover:text-foreground">
+          {upload.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImageUp className="h-4 w-4" />}
+          {logo ? "Replace logo" : "Upload logo"}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="sr-only"
+            disabled={upload.isPending}
+            onChange={event => {
+              const file = event.target.files?.[0];
+              if (file) choose(file);
+              event.target.value = "";
+            }}
+          />
+        </label>
+        {logo && (
+          <button type="button" disabled={remove.isPending} onClick={() => remove.mutate()} className="min-h-11 px-2 text-sm font-semibold text-soft hover:text-danger">
+            Remove
+          </button>
+        )}
+      </div>
+      {problem && (
+        <p className="mt-3 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">
+          {problem}
+        </p>
+      )}
+    </section>
+  );
+}
+
 export default function Account() {
   const { coach } = useCoach();
   const utils = trpc.useUtils();
@@ -134,6 +209,7 @@ export default function Account() {
         </dl>
       </section>
 
+      <CoachLogo coachName={coach?.name ?? "Coach"} />
       <ChangePassword />
       <LogoutEverywhere />
 

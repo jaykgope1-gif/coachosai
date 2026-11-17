@@ -19,6 +19,7 @@ import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { enforceLimit, requestIp } from "./limits";
+import { LogoRejectedError, MAX_LOGO_UPLOAD_BYTES, cleanLogo, logoDataUrl } from "./coachLogo";
 import { RESET_TOKEN_TTL_MS, emailResetConfigured, hashResetToken, newResetToken, resetLinkBase, sendResetEmail } from "./passwordReset";
 import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
@@ -418,6 +419,29 @@ export const appRouter = router({
         ctx.res.cookie(SESSION_COOKIE, createSessionToken(ctx.coach, cutoff.getTime()), getSessionCookieOptions(ctx.req));
         return { changed: true } as const;
       }),
+
+    /** The coach's logo for client pages, as a data URL (null when none). */
+    logo: protectedProcedure.query(async ({ ctx }) => ({ logo: logoDataUrl(await db.getCoachLogo(ctx.coach.id)) })),
+
+    /** Uploads a logo (base64 of a PNG, JPEG or WebP up to 500 KB); it is re-saved as a small WebP. */
+    uploadLogo: protectedProcedure
+      .input(z.object({ dataBase64: z.string().min(1).max(Math.ceil((MAX_LOGO_UPLOAD_BYTES * 4) / 3) + 8) }))
+      .mutation(async ({ ctx, input }) => {
+        limited("logoUpload", null, ctx.coach.id);
+        try {
+          const { image } = await cleanLogo(Buffer.from(input.dataBase64, "base64"));
+          await db.saveCoachLogo(ctx.coach.id, image);
+          return { logo: logoDataUrl(image) };
+        } catch (error) {
+          if (error instanceof LogoRejectedError) throw new TRPCError({ code: "BAD_REQUEST", message: error.message });
+          throw error;
+        }
+      }),
+
+    removeLogo: protectedProcedure.mutation(async ({ ctx }) => {
+      await db.deleteCoachLogo(ctx.coach.id);
+      return { logo: null };
+    }),
 
     /** Signs this coach out everywhere, including this browser. */
     logoutEverywhere: protectedProcedure.mutation(async ({ ctx }) => {
@@ -1139,10 +1163,11 @@ export const appRouter = router({
             message: "This check-in link is no longer active. Ask your coach for a new one.",
           });
         }
-        const [coachName, form] = await Promise.all([db.getCoachName(client.coachId), db.getCheckInQuestions(client.coachId)]);
+        const [coachName, form, logo] = await Promise.all([db.getCoachName(client.coachId), db.getCheckInQuestions(client.coachId), db.getCoachLogo(client.coachId)]);
         return {
           clientName: db.firstName(client.name),
           coachName,
+          coachLogo: logoDataUrl(logo),
           goal: client.goal,
           daysPerWeek: client.daysPerWeek,
           questions: form.questions,
@@ -1215,11 +1240,12 @@ export const appRouter = router({
     view: publicProcedure.input(tokenInput).query(async ({ ctx, input }) => {
       limited("publicLogRead", ctx.req, input.token);
       const client = await clientForLogLink(ctx, input.token);
-      const [logs, programExercises, coachName, photoCount] = await Promise.all([
+      const [logs, programExercises, coachName, photoCount, logo] = await Promise.all([
         db.listClientLogs(client.id, shiftIsoDays(todayIso(), -CLIENT_HISTORY_DAYS)),
         db.getAssignedProgramExercises(client.id),
         db.getCoachName(client.coachId),
         photosEnabled() ? db.countActivePhotos(client.id) : Promise.resolve(0),
+        db.getCoachLogo(client.coachId),
       ]);
       const suggestions = uniqueExercises([
         client.focusLift,
@@ -1229,6 +1255,7 @@ export const appRouter = router({
       return {
         firstName: client.name.trim().split(/\s+/)[0] || "there",
         coachName,
+        coachLogo: logoDataUrl(logo),
         today: todayIso(),
         suggestions,
         bodyweights: logs.bodyweights,
