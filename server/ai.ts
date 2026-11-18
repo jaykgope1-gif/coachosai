@@ -9,7 +9,7 @@ import { applyFlagRules, cleanClientText, ruleFlagReasons } from "./checkInRules
  * copy: the program draft and every check-in summary come back from the model.
  */
 const MODEL = process.env.COACHOS_MODEL || "gemini-3-flash-preview";
-const REQUEST_TIMEOUT_MS = 90_000;
+const REQUEST_TIMEOUT_MS = 45_000;
 
 /**
  * Gemini's thinking tokens count against the output ceiling below, so keep
@@ -144,10 +144,21 @@ async function post(kind: UsageKind, body: Record<string, unknown>): Promise<{
   }
 }
 
+/** Tells the model the exact JSON shape to return (the reply is still validated). */
+export function jsonShapeInstruction(spec: JsonSchemaSpec): string {
+  return [
+    "Reply with a single JSON object and nothing else. No markdown fence, no commentary.",
+    `It must match this JSON Schema ("${spec.name}") exactly, using these property names:`,
+    JSON.stringify(spec.schema),
+  ].join("\n");
+}
+
 /**
- * Calls the model and returns validated JSON. Follows the platform recovery
- * order: consume the error body first, treat empty content as no output, then
- * retry once without `response_format` and parse the plain text.
+ * Calls the model and returns validated JSON. The shape is described in the
+ * prompt and requested with JSON mode (`json_object`). Gemini's strict
+ * `json_schema` mode was measured at 12-47 s even for one-field replies and
+ * timed out on programs, so it is not used. Empty or invalid output gets one
+ * retry without `response_format`.
  */
 async function chatJson<T>(
   messages: ChatMessage[],
@@ -155,13 +166,11 @@ async function chatJson<T>(
   validate: (value: unknown) => T | null,
   options: ChatOptions
 ): Promise<T> {
+  const withShape: ChatMessage[] = [...messages, { role: "user", content: jsonShapeInstruction(spec) }];
   const first = await post(options.kind, {
-    messages,
+    messages: withShape,
     max_tokens: options.maxTokens,
-    response_format: {
-      type: "json_schema",
-      json_schema: { name: spec.name, strict: true, schema: spec.schema },
-    },
+    response_format: { type: "json_object" },
   });
 
   if (first.content) {
@@ -169,15 +178,9 @@ async function chatJson<T>(
     if (parsed) return parsed;
   }
 
-  // Second attempt: no response_format, JSON shape described in the prompt.
+  // Second attempt: no response_format, same shape instructions.
   const retry = await post(options.kind, {
-    messages: [
-      ...messages,
-      {
-        role: "user",
-        content: "Reply with a single JSON object and nothing else. No markdown fence, no commentary.",
-      },
-    ],
+    messages: withShape,
     max_tokens: options.maxTokens,
   });
 
