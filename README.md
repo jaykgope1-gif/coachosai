@@ -12,7 +12,7 @@ coach to review.
 | Dashboard | `/dashboard` | Roster with On track / Needs attention / At risk, first-steps checklist. |
 | Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, photos, delete client. |
 | AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign. |
-| Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried. |
+| Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried; "Suggest a reply" drafts a WhatsApp reply (friendly, direct or short) to copy or open in WhatsApp. |
 | Account settings | `/account` | Change password, log out of all devices, delete account. |
 | Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
 | Admin (founder) | `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, password resets, AI usage, tester feedback. |
@@ -88,13 +88,14 @@ Nothing from the Manus platform is needed.
 
 AI calls go to Google Gemini (`server/ai.ts`) with an explicit output-token ceiling. Only client
 initials (never names or emails), goals, training details, injury notes, coach instructions and
-check-in answers are sent; photos and training logs never are. Every request is counted per day in
+check-in answers are sent; photos and training logs never are. Suggested replies send no name or
+initials at all: the model writes `{{first_name}}` and the server fills in the client's first name. Every request is counted per day in
 Admin → AI usage.
 
 ## Beta hardening
 
 - AI allowances are kept in the database, so restarts and new IP addresses don't reset them:
-  12 program drafts and 60 summaries per coach per day (a client's check-in counts towards their
+  12 program drafts and 60 check-in requests (summaries and suggested replies) per coach per day (a client's check-in counts towards their
   coach; over the limit it is saved as "summary pending"), plus a ceiling on model calls per day
   for everyone (`AI_DAILY_CALL_LIMIT`, default 600). Set a spend cap at Google as well.
 - In-memory limits for logins, public forms (check-ins: 5 per link per hour from any address),

@@ -1,6 +1,7 @@
 import { EmptyState } from "@/components/EmptyState";
 import { ListSkeleton } from "@/components/Skeletons";
 import { CheckInBadge } from "@/components/coach/CheckInBadge";
+import { SuggestedReply } from "@/components/coach/SuggestedReply";
 import { flagLabel, relativeDays, shortDate } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -106,6 +107,16 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
       {checkIn.flagReason && checkIn.flagReason !== SUMMARY_PENDING_REASON && (
         <p className="mt-1.5 text-xs text-warn">Why it is flagged: {checkIn.flagReason}</p>
       )}
+
+      <div className="mt-3">
+        <SuggestedReply
+          checkInId={checkIn.id}
+          clientName={checkIn.clientName}
+          onUsed={() => {
+            if (!checkIn.isRead) markRead.mutate({ ids: [checkIn.id] });
+          }}
+        />
+      </div>
 
       <div className="mt-1 flex flex-wrap items-center gap-x-3">
         <button
