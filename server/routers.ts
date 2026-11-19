@@ -14,7 +14,7 @@ import {
   verifySessionToken,
 } from "./_core/auth";
 import { SESSION_UNAVAILABLE_MSG, adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { AiUnavailableError, REPLY_TONES, draftCheckInReply, generateProgramDraft, summarizeCheckIn } from "./ai";
+import { AiUnavailableError, REPLY_TONES, draftCheckInReply, draftDropOffNudge, generateProgramDraft, summarizeCheckIn } from "./ai";
 import { ensureDemoCoach } from "./seed";
 import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
@@ -542,6 +542,37 @@ export const appRouter = router({
         await db.deleteClientCompletely(ctx.coach.id, input.clientId);
         await processPhotoDeletions().catch(() => undefined); // retried automatically if storage is unavailable
         return { deleted: true } as const;
+      }),
+
+    /**
+     * A supportive WhatsApp nudge for a client showing early drop-off signs.
+     * Nothing is stored. When they've gone quiet, the page adds their check-in
+     * link (addCheckInLink). Counts towards the daily check-in AI allowance.
+     */
+    suggestNudge: protectedProcedure
+      .input(z.object({ clientId: z.number().int().positive(), tone: z.enum(REPLY_TONES).default("friendly") }))
+      .mutation(async ({ ctx, input }) => {
+        const client = await db.getClientDetail(ctx.coach.id, input.clientId);
+        if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
+        await aiAllowance(ctx.coach.id, "summary");
+        const addCheckInLink = client.awaitingFirstCheckIn || client.dropOffSignals.some(signal => signal.key === "quiet" || signal.key === "never_started");
+        try {
+          const message = await draftDropOffNudge({
+            clientFirstName: db.firstName(client.name),
+            goal: client.goal,
+            sessionsPlanned: client.daysPerWeek,
+            signals: client.dropOffSignals.map(signal => signal.label),
+            latestAnswers: client.checkIns[0]?.answers ?? null,
+            linkFollows: addCheckInLink,
+            tone: input.tone,
+          });
+          return { message, addCheckInLink };
+        } catch (error) {
+          if (error instanceof AiUnavailableError) {
+            throw new TRPCError({ code: "BAD_GATEWAY", message: "The AI couldn't write a message right now. Please try again in a minute.", cause: error });
+          }
+          throw error;
+        }
       }),
 
     /** Coaches can remove any self-logged entry of their own clients, whatever its age. */

@@ -9,10 +9,15 @@ import type { CheckInAnswers, CheckInSummary } from "@shared/coach";
 /** Answers that mean "nothing to report" in the pain box. */
 const NOTHING_TO_REPORT = /^(none|no|nope|nothing|nil|n\/?a|-+|all good|all fine|fine|good|ok(ay)?|no pain|none reported|nothing to report)[.!]*$/i;
 
+/** True when the pain box says something other than "none", "all good" and the like. */
+export function painReported(answers: Pick<CheckInAnswers, "pain">): boolean {
+  const pain = (answers.pain ?? "").trim();
+  return Boolean(pain) && !NOTHING_TO_REPORT.test(pain);
+}
+
 export function ruleFlagReasons(answers: CheckInAnswers, sessionsPlanned: number): string[] {
   const reasons: string[] = [];
-  const pain = (answers.pain ?? "").trim();
-  if (pain && !NOTHING_TO_REPORT.test(pain)) reasons.push("Pain or niggle reported");
+  if (painReported(answers)) reasons.push("Pain or niggle reported");
   if (answers.energy <= 2) reasons.push(`Low energy (${answers.energy}/5)`);
   if (answers.sleep <= 2) reasons.push(`Poor sleep (${answers.sleep}/5)`);
   if (sessionsPlanned > 0 && answers.sessionsCompleted / sessionsPlanned < 0.7) {

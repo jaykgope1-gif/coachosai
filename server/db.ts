@@ -42,6 +42,7 @@ import type {
 } from "@shared/coach";
 import { isSummaryPending } from "@shared/coach";
 import { sameAnswers } from "./checkInRules";
+import { dropOffSignals } from "./dropOff";
 import {
   buildProgressFromLogs,
   isWithinEditWindow,
@@ -359,6 +360,8 @@ export type ClientAggregates = {
   latestSessionsCompleted: number | null;
   unread: number;
   unreadFlagged: number;
+  /** Answers of the latest three check-ins, newest first, for the drop-off rules. */
+  recentAnswers: CheckInAnswers[];
 };
 
 /**
@@ -380,7 +383,7 @@ export function weeklySessions(
 async function loadAggregates(clientIds: number[]): Promise<Map<number, ClientAggregates>> {
   const map = new Map<number, ClientAggregates>();
   for (const id of clientIds) {
-    map.set(id, { lastCheckInAt: null, latestFlag: null, latestSessionsCompleted: null, unread: 0, unreadFlagged: 0 });
+    map.set(id, { lastCheckInAt: null, latestFlag: null, latestSessionsCompleted: null, unread: 0, unreadFlagged: 0, recentAnswers: [] });
   }
   if (clientIds.length === 0) return map;
 
@@ -400,6 +403,7 @@ async function loadAggregates(clientIds: number[]): Promise<Map<number, ClientAg
       const reported = Number(row.answers?.sessionsCompleted);
       entry.latestSessionsCompleted = Number.isFinite(reported) ? reported : null;
     }
+    if (entry.recentAnswers.length < 3 && row.answers) entry.recentAnswers.push(row.answers);
     if (!row.isRead) {
       entry.unread += 1;
       if (row.flag === "attention") entry.unreadFlagged += 1;
@@ -437,6 +441,12 @@ export function toSummary(row: ClientRow, agg: ClientAggregates): ClientSummary 
     missedCheckIns: row.missedCheckIns,
     unreadCheckIns: agg.unread,
     unreadFlaggedCheckIns: agg.unreadFlagged,
+    dropOffSignals: dropOffSignals({
+      recent: agg.recentAnswers.map(answers => ({ answers })),
+      sessionsPlanned: row.daysPerWeek,
+      daysSinceCheckIn: daysSince(agg.lastCheckInAt),
+      daysSinceAdded: daysSince(row.startedOn),
+    }),
     checkInToken: row.checkInToken,
     lastCheckInFlag: agg.latestFlag,
     isSample: row.isSample,

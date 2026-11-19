@@ -115,6 +115,10 @@ export type LiftLog = {
   editable: boolean;
 };
 
+/** Early signs a client may be about to drop off (see server/dropOff.ts). */
+export type DropOffKey = "quiet" | "never_started" | "energy_down" | "sleep_down" | "sessions_slipping" | "pain_repeat";
+export type DropOffSignal = { key: DropOffKey; label: string };
+
 export type ClientSummary = {
   id: number;
   name: string;
@@ -136,6 +140,8 @@ export type ClientSummary = {
   awaitingFirstCheckIn: boolean;
   missedCheckIns: number;
   unreadCheckIns: number;
+  /** Early drop-off warnings from the last few check-ins; empty when nothing stands out. */
+  dropOffSignals: DropOffSignal[];
   /** Unread check-ins that were flagged: the first thing a coach should read. */
   unreadFlaggedCheckIns: number;
   /** Private token behind the client's check-in and training log links (coach-only data). */

@@ -125,7 +125,7 @@ describe("roster summary for new clients and unread flags", () => {
     sessionsPlanned: 3, sessionsCompleted: 0, missedCheckIns: 0, progress: [], checkInToken: "tok-abcdefgh",
     checkInRevokedAt: null, startedOn: new Date(), createdAt: new Date(), isSample: false,
   } as never;
-  const agg = { lastCheckInAt: null, latestFlag: null, latestSessionsCompleted: null, unread: 0, unreadFlagged: 0 };
+  const agg = { lastCheckInAt: null, latestFlag: null, latestSessionsCompleted: null, unread: 0, unreadFlagged: 0, recentAnswers: [] };
 
   it("marks a client with no check-in as waiting, so the app shows — rather than 0%", () => {
     const summary = db.toSummary(row, agg);
