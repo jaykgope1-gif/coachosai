@@ -1,11 +1,14 @@
+import { EmptyState } from "@/components/EmptyState";
+import { ListSkeleton } from "@/components/Skeletons";
+import { CheckInBadge } from "@/components/coach/CheckInBadge";
 import { flagLabel, relativeDays, shortDate } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { SUMMARY_PENDING_REASON, type CheckInRecord } from "@shared/coach";
-import { Copy, ExternalLink, Inbox, RefreshCw, Sparkles } from "lucide-react";
+import { CheckCircle2, Copy, ExternalLink, Inbox, RefreshCw, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 
 type Filter = "all" | "attention" | "unread";
 
@@ -22,7 +25,7 @@ function AnswerGrid({ checkIn }: { checkIn: CheckInRecord }) {
       {rows.map(row => (
         <div key={row.label} className="min-w-0">
           <dt className="label-caps">{row.label}</dt>
-          <dd className="mt-0.5 text-xs break-words text-soft-light">{row.value}</dd>
+          <dd className="mt-0.5 text-sm break-words text-soft-light">{row.value}</dd>
         </div>
       ))}
     </dl>
@@ -79,19 +82,7 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
         <span className="text-xs text-soft">
           {shortDate(checkIn.submittedAt)} · {relativeDays(checkIn.submittedAt)}
         </span>
-        {checkIn.summaryPending ? (
-          <span className="rounded-full bg-warn/12 px-2 py-0.5 text-xs font-semibold text-warn">
-            Summary pending
-          </span>
-        ) : checkIn.flag === "attention" ? (
-          <span className="rounded-full bg-warn/12 px-2 py-0.5 text-xs font-semibold text-warn">
-            Needs a look
-          </span>
-        ) : (
-          <span className="rounded-full bg-lime-soft px-2 py-0.5 text-xs font-semibold text-lime">
-            All good
-          </span>
-        )}
+        <CheckInBadge checkIn={checkIn} />
         {checkIn.source === "form" && (
           <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold text-soft">
             From the client form
@@ -99,7 +90,7 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
         )}
         {!checkIn.isRead && (
           <span className="rounded-full bg-danger/15 px-2 py-0.5 text-xs font-semibold text-danger">
-            New
+            New · unread
           </span>
         )}
       </div>
@@ -116,20 +107,20 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
         <p className="mt-1.5 text-xs text-warn">Why it is flagged: {checkIn.flagReason}</p>
       )}
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-2">
+      <div className="mt-1 flex flex-wrap items-center gap-x-3">
         <button
           type="button"
           onClick={toggleOpen}
-          className="text-xs font-semibold text-soft transition-colors hover:text-foreground"
+          className="tap inline-flex items-center text-sm font-semibold text-soft transition-colors hover:text-foreground"
+          aria-expanded={open}
         >
-          {open ? "Hide the raw answers" : "Show the raw answers"}
+          {open ? "Hide the answers" : "Show the answers"}
         </button>
-        <span className="text-soft">·</span>
         <button
           type="button"
           disabled={resummarize.isPending}
           onClick={() => resummarize.mutate({ checkInId: checkIn.id })}
-          className="flex items-center gap-1.5 text-xs font-semibold text-soft transition-colors hover:text-lime disabled:opacity-50"
+          className="tap inline-flex items-center gap-1.5 text-sm font-semibold text-soft transition-colors hover:text-lime disabled:opacity-50"
         >
           {resummarize.isPending ? (
             <RefreshCw className="h-3 w-3 animate-spin" />
@@ -144,11 +135,11 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
         </button>
         {!checkIn.isRead && (
           <>
-            <span className="text-soft">·</span>
             <button
               type="button"
               onClick={() => markRead.mutate({ ids: [checkIn.id] })}
-              className="text-xs font-semibold text-soft transition-colors hover:text-foreground"
+              disabled={markRead.isPending}
+              className="tap inline-flex items-center text-sm font-semibold text-soft transition-colors hover:text-foreground disabled:opacity-50"
             >
               Mark as read
             </button>
@@ -163,6 +154,10 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
 
 export default function CheckIns() {
   const [filter, setFilter] = useState<Filter>("all");
+  // "Read check-in" on the dashboard opens this page for one client: /check-ins?client=12
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const clientFilter = Number(new URLSearchParams(search).get("client")) || null;
   const [shareClientId, setShareClientId] = useState<number | null>(null);
 
   const inboxQuery = trpc.checkIns.inbox.useQuery(undefined, LIVE_QUERY_OPTIONS);
@@ -176,13 +171,16 @@ export default function CheckIns() {
   const checkIns = inboxQuery.data ?? [];
 
   const filtered = useMemo(() => {
-    if (filter === "attention") return checkIns.filter(item => item.flag === "attention");
-    if (filter === "unread") return checkIns.filter(item => !item.isRead);
-    return checkIns;
-  }, [checkIns, filter]);
+    const forClient = clientFilter ? checkIns.filter(item => item.clientId === clientFilter) : checkIns;
+    if (filter === "attention") return forClient.filter(item => item.flag === "attention");
+    if (filter === "unread") return forClient.filter(item => !item.isRead);
+    return forClient;
+  }, [checkIns, filter, clientFilter]);
+  const filteredClientName = clientFilter ? clients.find(client => client.id === clientFilter)?.name ?? null : null;
 
-  const attentionCount = checkIns.filter(item => item.flag === "attention").length;
-  const unreadCount = checkIns.filter(item => !item.isRead).length;
+  const scoped = clientFilter ? checkIns.filter(item => item.clientId === clientFilter) : checkIns;
+  const attentionCount = scoped.filter(item => item.flag === "attention").length;
+  const unreadCount = scoped.filter(item => !item.isRead).length;
   const shareLink = shareClient.data
     ? `${window.location.origin}/check-in/${shareClient.data.checkInToken}`
     : "";
@@ -267,7 +265,7 @@ export default function CheckIns() {
           <div className="inline-flex rounded-full border border-border bg-white/4 p-0.5">
             {(
               [
-                { key: "all", label: `All ${checkIns.length}` },
+                { key: "all", label: `All ${scoped.length}` },
                 { key: "attention", label: `Needs a look ${attentionCount}` },
                 { key: "unread", label: `Unread ${unreadCount}` },
               ] as const
@@ -276,8 +274,9 @@ export default function CheckIns() {
                 key={tab.key}
                 type="button"
                 onClick={() => setFilter(tab.key)}
+                aria-pressed={filter === tab.key}
                 className={
-                  "rounded-full px-3 py-1.5 text-xs font-semibold transition-colors " +
+                  "rounded-full px-3 py-2 text-sm font-semibold transition-colors " +
                   (filter === tab.key
                     ? "bg-lime text-lime-foreground"
                     : "text-soft hover:text-foreground")
@@ -289,12 +288,18 @@ export default function CheckIns() {
           </div>
         </div>
 
-        {inboxQuery.isLoading ? (
-          <div className="space-y-2 border-t border-border p-4">
-            {[0, 1, 2].map(index => (
-              <div key={index} className="shimmer h-24 rounded-xl" />
-            ))}
+        {clientFilter && (
+          <div className="flex flex-wrap items-center gap-2 border-t border-border bg-white/3 px-4 py-2 text-sm">
+            <span className="text-soft">
+              Showing <span className="font-semibold text-foreground">{filteredClientName ?? "one client"}</span> only
+            </span>
+            <button type="button" onClick={() => navigate("/check-ins")} className="tap inline-flex items-center font-semibold text-lime">
+              Show everyone
+            </button>
           </div>
+        )}
+        {inboxQuery.isLoading ? (
+          <ListSkeleton rows={4} className="border-t border-border" />
         ) : inboxQuery.error ? (
           <div className="border-t border-border px-4 py-6">
             <p className="text-sm text-soft">{inboxQuery.error.message}</p>
@@ -307,20 +312,15 @@ export default function CheckIns() {
             </button>
           </div>
         ) : filtered.length === 0 ? (
-          <div className="border-t border-border px-4 py-8 text-center">
-            <p className="text-sm font-semibold">
-              {filter === "all"
-                ? "No check-ins yet"
-                : filter === "attention"
-                  ? "Nothing needs a look"
-                  : "Everything is read"}
-            </p>
-            <p className="mt-1 text-sm text-soft">
-              {filter === "all"
-                ? "Share a client check-in link above — submissions appear here with an AI summary."
-                : "Switch the filter to see the rest of the inbox."}
-            </p>
-          </div>
+          <EmptyState
+            className="border-t border-border"
+            icon={filter === "all" ? Inbox : CheckCircle2}
+            title={filter === "all" ? "No check-ins yet" : filter === "attention" ? "Nothing needs a look" : "You're all caught up"}
+          >
+            {filter === "all"
+              ? "Send a client their check-in link (above, or from their profile). Their answers arrive here with a short AI summary."
+              : "Switch the filter to see the rest of the inbox."}
+          </EmptyState>
         ) : (
           <ul className="border-t border-border">
             {filtered.map(checkIn => (
