@@ -12,6 +12,7 @@ import { alertSafe, errorMessage, logTrpcError, redactForLog, sendAlert } from "
 import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
 import { parseTrustProxy } from "../limits";
+import { securityHeaders } from "./securityHeaders";
 
 async function startServer() {
   assertSessionSecret();
@@ -24,16 +25,9 @@ async function startServer() {
   // Only proxy hops we run ourselves may set the client IP used by rate limits.
   app.set("trust proxy", parseTrustProxy(process.env.TRUST_PROXY));
   app.disable("x-powered-by");
+  const headers = securityHeaders(process.env.NODE_ENV === "production");
   app.use((_req, res, next) => {
-    res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
-    res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-    // Never let another site show CoachOS inside a frame (clickjacking).
-    res.setHeader("X-Frame-Options", "DENY");
-    res.setHeader("Content-Security-Policy", "frame-ancestors 'none'");
-    if (process.env.NODE_ENV === "production") {
-      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-    }
+    for (const [name, value] of Object.entries(headers)) res.setHeader(name, value);
     next();
   });
   app.use(express.json({ limit: "1mb" }));
