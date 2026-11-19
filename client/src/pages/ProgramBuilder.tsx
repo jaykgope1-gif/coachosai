@@ -125,10 +125,11 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
       setUnsaved(false);
       toast.success(
         saved.status === "assigned"
-          ? `Program assigned to ${saved.clientName}.`
+          ? `Program assigned to ${saved.clientName}. Now send it to them.`
           : "Draft saved."
       );
-      if (saved.status === "assigned") navigate(`/clients/${saved.clientId}`);
+      // The profile then shows "Assigned! Now send it to <name>": assigning alone sends the client nothing.
+      if (saved.status === "assigned") navigate(`/clients/${saved.clientId}?assigned=1`);
     },
     onError: error => toast.error(error.message),
   });

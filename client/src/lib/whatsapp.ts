@@ -12,3 +12,9 @@ export function whatsAppShareLink(message: string, number?: string | null): stri
 export function withCheckInLink(message: string, token: string, origin = window.location.origin): string {
   return `${message.trim()}\n\nThis week's check-in: ${origin}/check-in/${token}`;
 }
+
+/** The message that goes with a program link: short, with the link on its own line so WhatsApp previews it. */
+export function programMessage(clientName: string, title: string, link: string): string {
+  const firstName = clientName.trim().split(/\s+/)[0] || "there";
+  return `Hi ${firstName}, here's your training program: "${title.trim()}". Open it any time on your phone:\n${link}`;
+}

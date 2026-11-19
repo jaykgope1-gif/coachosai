@@ -17,7 +17,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { trpc } from "@/lib/trpc";
-import { ChevronDown, ClipboardCheck, ExternalLink, RefreshCcw, Scale, Share2 } from "lucide-react";
+import { programMessage, whatsAppShareLink } from "@/lib/whatsapp";
+import { ChevronDown, ClipboardCheck, Dumbbell, ExternalLink, RefreshCcw, Scale, Send, Share2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -35,7 +36,20 @@ async function copy(link: string, what: string) {
  * training log link, and (behind a confirmation, because it breaks the links
  * already sent) making new links.
  */
-export function ShareWithClientMenu({ clientId, clientName, token }: { clientId: number; clientName: string; token: string }) {
+export function ShareWithClientMenu({
+  clientId,
+  clientName,
+  token,
+  whatsappNumber = null,
+  program = null,
+}: {
+  clientId: number;
+  clientName: string;
+  token: string;
+  whatsappNumber?: string | null;
+  /** The assigned program's link, when there is one to share. */
+  program?: { title: string; link: string } | null;
+}) {
   const utils = trpc.useUtils();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const checkInLink = `${window.location.origin}/check-in/${token}`;
@@ -79,6 +93,26 @@ export function ShareWithClientMenu({ clientId, clientName, token }: { clientId:
               <span className="block text-xs text-soft">Bodyweight and lifts</span>
             </span>
           </DropdownMenuItem>
+          {program && (
+            <>
+              <DropdownMenuSeparator className="bg-border" />
+              <DropdownMenuItem
+                className="min-h-11 gap-2.5 rounded-lg text-sm"
+                onSelect={() => window.open(whatsAppShareLink(programMessage(clientName, program.title, program.link), whatsappNumber), "_blank", "noopener")}
+              >
+                <Send className="h-4 w-4 text-lime" aria-hidden="true" />
+                <span>
+                  Send program on WhatsApp
+                  <span className="block text-xs text-soft">{program.title}</span>
+                </span>
+              </DropdownMenuItem>
+              <DropdownMenuItem className="min-h-11 gap-2.5 rounded-lg text-sm" onSelect={() => void copy(program.link, "Program link")}>
+                <Dumbbell className="h-4 w-4 text-lime" aria-hidden="true" />
+                Copy program link
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="bg-border" />
+            </>
+          )}
           <DropdownMenuItem className="min-h-11 gap-2.5 rounded-lg text-sm" onSelect={() => window.open(checkInLink, "_blank", "noopener")}>
             <ExternalLink className="h-4 w-4 text-soft" aria-hidden="true" />
             Preview their check-in page

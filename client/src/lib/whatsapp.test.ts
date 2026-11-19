@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { whatsAppShareLink, withCheckInLink } from "./whatsapp";
+import { programMessage, whatsAppShareLink, withCheckInLink } from "./whatsapp";
 
 describe("whatsAppShareLink", () => {
   it("encodes line breaks, emoji and & so the whole message arrives", () => {
@@ -23,6 +23,14 @@ describe("withCheckInLink", () => {
   it("puts the client's own check-in link under the nudge", () => {
     expect(withCheckInLink("Miss you! Quick check-in?  ", "abc123", "https://coachos.example")).toBe(
       "Miss you! Quick check-in?\n\nThis week's check-in: https://coachos.example/check-in/abc123"
+    );
+  });
+});
+
+describe("programMessage", () => {
+  it("greets the client by first name and puts the link on its own line", () => {
+    expect(programMessage("Sipho D.", " Strength Base ", "https://coachos.example/program/tok")).toBe(
+      'Hi Sipho, here\'s your training program: "Strength Base". Open it any time on your phone:\nhttps://coachos.example/program/tok'
     );
   });
 });
