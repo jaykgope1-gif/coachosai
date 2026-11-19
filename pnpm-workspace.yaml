@@ -1,9 +1,9 @@
 packages:
   - .
-patchedDependencies:
-  wouter@3.7.1: patches/wouter@3.7.1.patch
 overrides:
-  tailwindcss>nanoid: 3.3.7
+  tailwindcss>nanoid: 3.3.11
+  # drizzle-kit (developer tool) bundles an old esbuild; the fixed one works the same for migrations.
+  '@esbuild-kit/core-utils>esbuild': ^0.25.12
 onlyBuiltDependencies:
   - '@tailwindcss/oxide'
   - esbuild
