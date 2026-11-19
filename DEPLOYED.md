@@ -17,8 +17,8 @@ Set up on 19 November 2026 (DigitalOcean, following DEPLOY.md).
 
 ## Still to do by the founder
 
-- [ ] Add `GEMINI_API_KEY` (encrypted) in App → Settings → web → Environment variables; AI is off until then.
-- [ ] Founder account: App → Console → `node dist/scripts/manage-beta-invites.js create --label "Founder"`, sign up with the code, then `node dist/scripts/set-admin.js --email <your email>`.
+- [x] `GEMINI_API_KEY` added (encrypted); live AI program draft checked on 19 Nov (4.4 s).
+- [x] Founder account created and made admin.
 - [x] TRUST_PROXY checked on the live app (set to 2).
 - [x] Uptime alerts added.
 - [ ] Terms/Privacy review and the [bracketed] items; Gemini paid tier decision.
