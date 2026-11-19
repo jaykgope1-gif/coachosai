@@ -41,7 +41,7 @@ export function checkInStreakWeeks(checkInDays: string[], today = todayIso()): n
  */
 export function personalBests(
   lifts: { exercise: string; weightKg: number; reps: number; loggedOn: string }[],
-  limit = 5
+  limit = 20
 ): ClientProgress["personalBests"] {
   const best: ClientProgress["personalBests"] = [];
   const ordered = [...lifts].sort((a, b) => a.loggedOn.localeCompare(b.loggedOn));

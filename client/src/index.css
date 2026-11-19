@@ -259,7 +259,9 @@
 @media print {
   body { background: white !important; color: #111827 !important; }
   .program-share { max-width: none; padding: 0; }
-  .program-share header button:last-child { display: none; }
-  .program-share .card-surface { border-color: #d1d5db; break-inside: avoid; }
+  .program-share .card-surface { background: white; border-color: #d1d5db; break-inside: avoid; }
   .program-share .text-soft, .program-share .text-soft-light { color: #4b5563 !important; }
+  .program-share .text-lime { color: #3f6212 !important; }
+  .program-share .bg-lime-soft, .program-share .bg-white\/3, .program-share .bg-white\/4 { background: #f3f4f6 !important; }
+  .program-share .border-border { border-color: #d1d5db !important; }
 }

@@ -5,7 +5,7 @@ import { ClientPageSkeleton } from "@/components/Skeletons";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { CHECKIN_CONSENT_TEXT, CHECKIN_TEXT_MAX } from "@shared/const";
-import { CheckCircle2, Loader2, Minus, Plus, Send } from "lucide-react";
+import { CheckCircle2, Flame, Loader2, Minus, Plus, Send } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Link } from "wouter";
 
@@ -148,6 +148,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
   }
 
   const { clientName, coachName, daysPerWeek } = formQuery.data;
+  const streak = submit.data?.streakWeeks ?? 0;
   const firstName = clientName.split(" ")[0];
   const coachFirstName = coachName.split(" ")[0];
 
@@ -160,6 +161,12 @@ export default function ClientCheckIn({ token }: { token: string }) {
           <p className="mt-2 text-base text-soft-light">
             Your check-in is with {coachName}. Anything that needs attention is flagged for them, so nothing gets missed.
           </p>
+          {streak > 0 && (
+            <p className="mt-4 flex items-center justify-center gap-2 rounded-xl bg-lime-soft px-3 py-2.5 text-base font-semibold text-lime">
+              <Flame className="h-5 w-5" aria-hidden="true" />
+              {streak === 1 ? "Week 1 of your streak. See you next week!" : `${streak} weeks in a row. Keep it going!`}
+            </p>
+          )}
           <Link href={`/log/${token}`} className="mt-6 flex min-h-12 items-center justify-center rounded-xl bg-lime px-4 text-base font-semibold text-lime-foreground">
             Log your weight and lifts
           </Link>

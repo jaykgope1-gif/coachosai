@@ -1,6 +1,7 @@
 import { LogoMark } from "@/components/Brand";
 import { ClientPageHeader } from "@/components/ClientPageHeader";
 import { ClientPageSkeleton } from "@/components/Skeletons";
+import { ClientProgressCard } from "@/components/ClientProgressCard";
 import { LegalLinks } from "@/components/LegalLinks";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { shortDate } from "@/lib/format";
@@ -23,6 +24,12 @@ const emptyLift = (today: string): LiftForm => ({
   weightKg: "",
   note: "",
 });
+
+/** Same exercise, ignoring case and extra spaces ("Back  squat" = "back squat"). */
+function sameExercise(a: string, b: string): boolean {
+  const normalise = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+  return normalise(a) === normalise(b);
+}
 
 /** Turns a text box into a number, accepting a comma as the decimal mark ("82,5"). */
 function toNumber(value: string): number {
@@ -60,8 +67,16 @@ export default function ClientLog({ token }: { token: string }) {
     onError,
   });
   const logLift = trpc.clientLogs.logLift.useMutation({
-    onSuccess: () => {
-      toast.success("Lift saved.");
+    onSuccess: (_result, variables) => {
+      const entry = variables.entry as { exercise: string; weightKg: number };
+      const previous = view.data?.progress.personalBests.find(best => sameExercise(best.exercise, entry.exercise));
+      // Only beating an earlier best counts; a first-ever entry for an exercise isn't a "PB" yet.
+      const beatBest = Boolean(previous) && entry.weightKg > previous!.weightKg;
+      if (beatBest) {
+        toast.success(`New personal best! 🎉 ${previous!.exercise} at ${entry.weightKg} kg`, { duration: 6000 });
+      } else {
+        toast.success("Lift saved.");
+      }
       // Keep exercise, sets, reps, weight and date so the next set is one tap; clear only the note.
       setLift(current => ({ ...(current ?? emptyLift(today)), note: "" }));
       refresh();
@@ -154,8 +169,10 @@ export default function ClientLog({ token }: { token: string }) {
         </p>
       </header>
 
+      <ClientProgressCard progress={view.data.progress} coachFirstName={coachName.split(" ")[0] || coachName} />
+
       <form
-        className="card-surface mt-6 p-4"
+        className="card-surface mt-4 p-4"
         onSubmit={event => {
           event.preventDefault();
           logBodyweight.mutate({ token, entry: { loggedOn: weightDate ?? today, weightKg: toNumber(weight) } });

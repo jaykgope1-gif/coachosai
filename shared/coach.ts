@@ -126,7 +126,7 @@ export type ClientProgress = {
   checkInsTotal: number;
   /** Days with at least one lift logged in the last 30 days. */
   trainingDaysLast30: number;
-  /** Heaviest weight per exercise, most recently set first (at most 5). */
+  /** Heaviest weight per exercise, most recently set first (at most 20; the page shows 5). */
   personalBests: { exercise: string; weightKg: number; reps: number; loggedOn: string }[];
   bodyweight: { latestKg: number; changeKg: number | null; sinceDay: string | null } | null;
 };
