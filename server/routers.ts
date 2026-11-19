@@ -13,7 +13,7 @@ import {
   verifySessionToken,
 } from "./_core/auth";
 import { SESSION_UNAVAILABLE_MSG, adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { AiUnavailableError, generateProgramDraft, summarizeCheckIn } from "./ai";
+import { AiUnavailableError, REPLY_TONES, draftCheckInReply, generateProgramDraft, summarizeCheckIn } from "./ai";
 import { ensureDemoCoach } from "./seed";
 import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
@@ -696,6 +696,41 @@ export const appRouter = router({
             throw new TRPCError({
               code: "BAD_GATEWAY",
               message: "The AI couldn't summarise this check-in right now. The answers are safe; please try again in a minute.",
+              cause: error,
+            });
+          }
+          throw error;
+        }
+      }),
+
+    /**
+     * A ready-to-send reply to one of the coach's own check-ins, in the tone
+     * they pick. Nothing is stored: the coach edits, copies or sends it to
+     * WhatsApp. Counts towards the daily AI allowance for check-ins.
+     */
+    suggestReply: protectedProcedure
+      .input(z.object({ checkInId: z.number().int().positive(), tone: z.enum(REPLY_TONES).default("friendly") }))
+      .mutation(async ({ ctx, input }) => {
+        const checkIn = await db.getCheckInById(ctx.coach.id, input.checkInId);
+        if (!checkIn) throw new TRPCError({ code: "NOT_FOUND", message: "That check-in is not on your roster." });
+        const client = await db.getClientRow(ctx.coach.id, checkIn.clientId);
+        if (!client) throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
+        await aiAllowance(ctx.coach.id, "summary");
+        try {
+          const reply = await draftCheckInReply({
+            clientFirstName: db.firstName(client.name),
+            goal: client.goal,
+            sessionsPlanned: client.daysPerWeek,
+            answers: checkIn.answers,
+            flagReason: checkIn.flagReason === SUMMARY_PENDING_REASON ? "" : checkIn.flagReason,
+            tone: input.tone,
+          });
+          return { reply };
+        } catch (error) {
+          if (error instanceof AiUnavailableError) {
+            throw new TRPCError({
+              code: "BAD_GATEWAY",
+              message: "The AI couldn't write a reply right now. Please try again in a minute.",
               cause: error,
             });
           }

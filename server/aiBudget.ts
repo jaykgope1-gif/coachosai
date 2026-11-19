@@ -4,8 +4,8 @@ import * as db from "./db";
  * Daily AI allowances, stored in the database so they survive restarts and
  * can't be reset by switching IP address.
  *
- * - Per coach: a request is one program draft or one check-in summary (it may
- *   make up to two model calls). Summaries of a client's own check-in count
+ * - Per coach: a request is one program draft, or one check-in summary or
+ *   suggested reply (each may make up to two model calls). Summaries of a client's own check-in count
  *   towards that client's coach, so a client link can't run up the bill.
  * - Global: a hard ceiling on model calls per day across every coach, counted
  *   from the AI usage totals (retries included). The real money backstop is
@@ -43,7 +43,7 @@ export async function reserveAiRequest(coachId: number, kind: AiKind): Promise<v
     throw new AiLimitError(
       kind === "program"
         ? `You've used today's ${AI_REQUESTS_PER_COACH_PER_DAY.program} AI program drafts. They reset at midnight.`
-        : `You've used today's ${AI_REQUESTS_PER_COACH_PER_DAY.summary} AI summaries. Check-ins are still saved; retry their summaries tomorrow.`,
+        : `You've used today's ${AI_REQUESTS_PER_COACH_PER_DAY.summary} AI check-in requests (summaries and suggested replies). Check-ins are still saved; try again tomorrow.`,
       "coach"
     );
   }
