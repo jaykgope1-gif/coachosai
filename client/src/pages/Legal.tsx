@@ -65,7 +65,8 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Check-ins:</strong> the client's answers (energy, sleep, sessions completed, pain or niggles, what they want
-            help with) and the AI-written summary.
+            help with) and the AI-written summary. Before each check-in is sent, the client ticks a box agreeing that their coach
+            will see it, that it may include health information, and that an AI (Google Gemini) summarises it for the coach.
           </li>
           <li>
             <strong>Health information:</strong> injury notes and pain or niggles from check-ins are information about a

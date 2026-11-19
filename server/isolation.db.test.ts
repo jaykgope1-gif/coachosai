@@ -190,4 +190,11 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.getClientProgress(ids.clientB)).toEqual({ checkInStreakWeeks: 0, checkInsTotal: 0, trainingDaysLast30: 0, personalBests: [], bodyweight: null });
     expect(await db.checkInStreak(ids.clientA)).toBe(1);
   });
+
+  it("two programs assigned at the same moment leave exactly one assigned", async () => {
+    const program = (title: string) => ({ clientId: ids.clientB, title, summary: "", coachNotes: "", status: "assigned" as const, days: [{ id: "d", day: "Day 1", focus: "", exercises: [{ id: "e", name: "Row", sets: 3, reps: "10", notes: "" }] }] });
+    await Promise.all([db.saveProgram(program("A")), db.saveProgram(program("B")), db.saveProgram(program("C"))]);
+    const assigned = (await db.listProgramsForClient(ids.coachB, ids.clientB)).filter(p => p.status === "assigned");
+    expect(assigned).toHaveLength(1);
+  });
 });

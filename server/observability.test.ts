@@ -23,10 +23,14 @@ describe("error logging", () => {
 });
 
 describe("security headers", () => {
-  it("the server forbids being shown inside another site's frame", async () => {
+  it("the server forbids being shown inside another site's frame, and applies the headers to every response", async () => {
+    const { securityHeaders } = await import("./_core/securityHeaders");
+    for (const production of [true, false]) {
+      expect(securityHeaders(production)["X-Frame-Options"]).toBe("DENY");
+      expect(securityHeaders(production)["Content-Security-Policy"]).toContain("frame-ancestors 'none'");
+    }
     const source = await import("node:fs/promises").then(fs => fs.readFile(new URL("./_core/index.ts", import.meta.url), "utf8"));
-    expect(source).toContain('"X-Frame-Options", "DENY"');
-    expect(source).toContain("frame-ancestors 'none'");
+    expect(source).toContain("securityHeaders(process.env.NODE_ENV === \"production\")");
   });
 });
 

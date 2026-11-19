@@ -98,8 +98,9 @@ Admin → AI usage.
   12 program drafts and 60 check-in requests (summaries and suggested replies) per coach per day (a client's check-in counts towards their
   coach; over the limit it is saved as "summary pending"), plus a ceiling on model calls per day
   for everyone (`AI_DAILY_CALL_LIMIT`, default 600). Set a spend cap at Google as well.
-- In-memory limits for logins, public forms (check-ins: 5 per link per hour from any address),
-  training logs and photo uploads. Client IPs come from `X-Forwarded-For` only through `TRUST_PROXY`.
+- In-memory limits for logins, sign-ups, feedback, public forms (check-ins: 5 per link per hour from
+  any address), program pages, training logs, photo uploads, and AI bursts (30 per coach per 10
+  minutes, on top of the daily allowance). Client IPs come from `X-Forwarded-For` only through `TRUST_PROXY`.
 - Times are stored and read in UTC; `TZ` only decides what "today" is.
 - Public program links show the program, the client's first name and goal, and the coach's name —
   never coach notes.

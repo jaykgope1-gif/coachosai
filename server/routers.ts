@@ -102,6 +102,7 @@ function limited(
 
 /** Counts an AI request against the coach's daily allowance (and the global one). */
 async function aiAllowance(coachId: number, kind: AiKind) {
+  limited("aiBurst", null, coachId);
   try {
     await reserveAiRequest(coachId, kind);
   } catch (error) {
@@ -186,6 +187,13 @@ function publicCoach(coach: { id: number; email: string; name: string; isAdmin: 
   return { id: coach.id, email: coach.email, name: coach.name, isAdmin: coach.isAdmin };
 }
 
+let cachedUnknownAccountHash: string | null = null;
+/** A real scrypt hash of a random password, made once, used when no account matches. */
+function unknownAccountHash(): string {
+  cachedUnknownAccountHash ??= hashPassword(randomBytes(24).toString("hex"));
+  return cachedUnknownAccountHash;
+}
+
 function demoEnabled(): boolean {
   return process.env.COACHOS_DEMO_ENABLED === "true";
 }
@@ -221,6 +229,7 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        limited("signup", ctx.req);
         // Check the email first so an existing account never uses up an invite.
         const existing = await db.getCoachByEmail(input.email);
         if (existing) {
@@ -266,7 +275,10 @@ export const appRouter = router({
         // Also per account, so guesses spread over many addresses still run out.
         limited("loginAccount", null, input.email.trim().toLowerCase());
         const coach = await db.getCoachByEmail(input.email);
-        if (!coach || !verifyPassword(input.password, coach.passwordHash)) {
+        // Check a password even when there's no such account, so the answer takes
+        // as long either way and doesn't reveal which emails are coaches.
+        const passwordOk = verifyPassword(input.password, coach?.passwordHash ?? unknownAccountHash());
+        if (!coach || !passwordOk) {
           throw new TRPCError({
             code: "UNAUTHORIZED",
             message: "That email and password combination did not match.",
@@ -377,6 +389,7 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        limited("feedback", null, ctx.coach.id);
         const id = await db.createFeedback({
           coachId: ctx.coach.id,
           page: input.page,
@@ -970,7 +983,8 @@ export const appRouter = router({
   publicPrograms: router({
     get: publicProcedure
       .input(z.object({ token: z.string().min(16).max(64) }))
-      .query(async ({ input }) => {
+      .query(async ({ ctx, input }) => {
+        limited("publicProgram", ctx.req, input.token);
         const program = await db.getPublicProgram(input.token);
         if (!program) {
           throw new TRPCError({ code: "NOT_FOUND", message: "This program link is no longer active." });

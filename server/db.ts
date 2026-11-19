@@ -2,6 +2,7 @@ import { and, desc, eq, gt, gte, inArray, isNull, lt, or, sql } from "drizzle-or
 import { nanoid } from "nanoid";
 import { drizzle, type MySql2Database } from "drizzle-orm/mysql2";
 import mysql from "mysql2/promise";
+import type { Connection as CoreConnection } from "mysql2";
 import { SESSION_TIME_ZONE_SQL, dbConnectionOptions } from "./_core/dbConnection";
 import {
   aiCoachUsage,
@@ -67,8 +68,10 @@ export async function getDb() {
     try {
       const pool = mysql.createPool(dbConnectionOptions(process.env.DATABASE_URL));
       // Queued ahead of anything else sent on the new connection (see dbConnection.ts).
+      // The promise pool passes on the underlying callback-style connection here
+      // (mysql2's types say otherwise since 3.2x), so it's called that way.
       pool.on("connection", connection => {
-        connection.query(SESSION_TIME_ZONE_SQL, (error: Error | null) => {
+        (connection as unknown as CoreConnection).query(SESSION_TIME_ZONE_SQL, (error: Error | null) => {
           if (error) console.error("[Database] Could not set the session time zone:", error.message);
         });
       });
@@ -891,25 +894,29 @@ export async function saveProgram(input: {
   status: ProgramStatus;
 }): Promise<SavedProgram> {
   const db = await requireDb();
-  if (input.status === "assigned") {
-    // Only one program can be assigned to a client at a time.
-    await db
-      .update(programs)
-      .set({ status: "draft" })
-      .where(and(eq(programs.clientId, input.clientId), eq(programs.status, "assigned")));
-  }
-  const [result] = await db
-    .insert(programs)
-    .values({
-      clientId: input.clientId,
-      title: input.title,
-      summary: input.summary,
-      coachNotes: input.coachNotes,
-      days: input.days,
-      status: input.status,
-      shareToken: input.status === "assigned" ? nanoid(32) : null,
-    })
-    .$returningId();
+  // One transaction: two quick "Assign" taps can't leave two programs assigned.
+  const result = await db.transaction(async tx => {
+    if (input.status === "assigned") {
+      // Only one program can be assigned to a client at a time.
+      await tx
+        .update(programs)
+        .set({ status: "draft" })
+        .where(and(eq(programs.clientId, input.clientId), eq(programs.status, "assigned")));
+    }
+    const [inserted] = await tx
+      .insert(programs)
+      .values({
+        clientId: input.clientId,
+        title: input.title,
+        summary: input.summary,
+        coachNotes: input.coachNotes,
+        days: input.days,
+        status: input.status,
+        shareToken: input.status === "assigned" ? nanoid(32) : null,
+      })
+      .$returningId();
+    return inserted;
+  });
 
   const rows = await db.select().from(programs).where(eq(programs.id, result.id)).limit(1);
   const clientRows = await db.select().from(clients).where(eq(clients.id, input.clientId)).limit(1);
