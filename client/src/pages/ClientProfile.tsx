@@ -4,6 +4,7 @@ import { BETA_DATA_NOTICE } from "@shared/const";
 import { StatusPill } from "@/components/coach/StatusPill";
 import { PageSkeleton } from "@/components/Skeletons";
 import { CheckInBadge } from "@/components/coach/CheckInBadge";
+import { AssignedProgramCard, programLink } from "@/components/coach/AssignedProgramCard";
 import { NudgeComposer } from "@/components/coach/NudgeComposer";
 import { ShareWithClientMenu } from "@/components/coach/ShareWithClientMenu";
 import { WhatsAppField } from "@/components/coach/WhatsAppField";
@@ -28,7 +29,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 
 function Card({
   title,
@@ -114,6 +115,9 @@ function DeleteClientCard({ clientId, clientName }: { clientId: number; clientNa
 
 export default function ClientProfile({ clientId }: { clientId: number }) {
   const [, navigate] = useLocation();
+  // Program Builder sends coaches here with ?assigned=1 right after assigning a program.
+  const justAssigned = new URLSearchParams(useSearch()).get("assigned") === "1";
+  const clearJustAssigned = () => navigate(`/clients/${clientId}`, { replace: true });
   const utils = trpc.useUtils();
   const detailQuery = trpc.clients.detail.useQuery(
     { clientId },
@@ -156,21 +160,12 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
     onError: error => toast.error(error.message),
   });
 
-  const revokeProgramShare = trpc.programs.revokeShare.useMutation({
-    onSuccess: () => {
-      detailQuery.refetch();
-      toast.success("The old program link no longer works. The program is still assigned.");
-    },
-    onError: error => toast.error(error.message),
-  });
-
-  const newProgramShare = trpc.programs.newShareLink.useMutation({
-    onSuccess: () => {
-      detailQuery.refetch();
-      toast.success("New program link ready to copy.");
-    },
-    onError: error => toast.error(error.message),
-  });
+  // Bring the newly assigned program into view (on phones it sits below the header).
+  useEffect(() => {
+    if (justAssigned && detailQuery.data?.assignedProgram) {
+      document.getElementById("assigned-program")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [justAssigned, detailQuery.data?.assignedProgram?.id]);
 
   if (detailQuery.isLoading) return <PageSkeleton />;
 
@@ -193,12 +188,6 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
   }
 
   const client = detailQuery.data;
-  const assignedLink = client.assignedProgram?.shareToken ? `${window.location.origin}/program/${client.assignedProgram.shareToken}` : null;
-  const copyAssignedLink = async () => {
-    if (!assignedLink) return;
-    try { await navigator.clipboard.writeText(assignedLink); toast.success("Program link copied."); } catch { toast.error("Could not copy the program link."); }
-  };
-
   return (
     <div className="space-y-5">
       <Link
@@ -234,7 +223,13 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
               <Wand2 className="h-4 w-4" aria-hidden="true" />
               Build a program
             </button>
-            <ShareWithClientMenu clientId={client.id} clientName={client.name} token={client.checkInToken} />
+            <ShareWithClientMenu
+              clientId={client.id}
+              clientName={client.name}
+              token={client.checkInToken}
+              whatsappNumber={client.whatsappNumber}
+              program={client.assignedProgram?.shareToken ? { title: client.assignedProgram.title, link: programLink(client.assignedProgram.shareToken) } : null}
+            />
             <button
               type="button"
               onClick={() => setEditing(value => !value)}
@@ -320,6 +315,17 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
 
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
+          {client.assignedProgram && (
+            <AssignedProgramCard
+              clientId={client.id}
+              clientName={client.name}
+              whatsappNumber={client.whatsappNumber}
+              program={client.assignedProgram}
+              justAssigned={justAssigned}
+              onSent={clearJustAssigned}
+            />
+          )}
+
           <Card
             title="Progress"
             icon={Target}
@@ -476,64 +482,6 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
             )}
           </Card>
 
-          {client.assignedProgram && (
-            <Card
-              title="Assigned program"
-              icon={Wand2}
-              action={
-                <span className="text-xs text-soft">
-                  Updated {relativeDays(client.assignedProgram.updatedAt)}
-                </span>
-              }
-            >
-              <div className="px-4 py-4">
-                <h3 className="text-sm font-semibold">{client.assignedProgram.title}</h3>
-                {client.assignedProgram.summary && (
-                  <p className="mt-1 text-sm text-soft">{client.assignedProgram.summary}</p>
-                )}
-                {assignedLink && (
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="button" onClick={copyAssignedLink} className="rounded-xl border border-lime/40 bg-lime-soft px-3 py-2 text-xs font-semibold text-lime">Copy client link</button>
-                    <a href={assignedLink} target="_blank" rel="noreferrer" className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft hover:text-foreground">Open read-only page</a>
-                    <button type="button" onClick={() => revokeProgramShare.mutate({ programId: client.assignedProgram!.id })} disabled={revokeProgramShare.isPending} className="rounded-xl border border-danger/40 px-3 py-2 text-xs font-semibold text-danger disabled:opacity-60">{revokeProgramShare.isPending ? "Revoking…" : "Revoke link"}</button>
-                  </div>
-                )}
-                {!assignedLink && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-soft">No client link for this program.</span>
-                    <button type="button" onClick={() => newProgramShare.mutate({ programId: client.assignedProgram!.id })} disabled={newProgramShare.isPending} className="rounded-xl border border-lime/40 bg-lime-soft px-3 py-2 text-xs font-semibold text-lime disabled:opacity-60">{newProgramShare.isPending ? "Creating…" : "Make a new client link"}</button>
-                  </div>
-                )}
-                <div className="mt-3 space-y-2">
-                  {client.assignedProgram.days.map(day => (
-                    <details
-                      key={day.id}
-                      className="rounded-xl border border-border bg-white/3 px-3 py-2.5"
-                    >
-                      <summary className="cursor-pointer text-sm font-medium">
-                        {day.focus ? `${day.day} — ${day.focus}` : day.day}
-                        <span className="ml-2 text-xs font-normal text-soft">
-                          {day.exercises.length} exercises
-                        </span>
-                      </summary>
-                      <ul className="mt-2.5 space-y-1.5">
-                        {day.exercises.map(exercise => (
-                          <li key={exercise.id} className="flex items-baseline gap-2 text-xs">
-                            <span className="flex-1 truncate text-soft-light">
-                              {exercise.name}
-                            </span>
-                            <span className="tnum shrink-0 font-semibold">
-                              {exercise.sets} × {exercise.reps}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  ))}
-                </div>
-              </div>
-            </Card>
-          )}
         </div>
 
         <div className="space-y-5">
