@@ -46,7 +46,7 @@ export function PrivacyPage() {
         <h2>Who we are</h2>
         <p>
           CoachOS AI is a beta tool that helps fitness coaches manage programs, check-ins and client progress. It is run by
-          [operator name and country]. Questions about privacy: <Mail />.
+          Boipelo Kgope in South Africa, who is responsible for the data described here. Questions about privacy: <Mail />.
         </p>
       </section>
 
@@ -103,10 +103,11 @@ export function PrivacyPage() {
           reason to keep them to training details.
         </p>
         <p className="mt-2">
-          Progress photos and training logs are <strong>never</strong> sent to Google or any AI service. Google's handling of
-          this data depends on the service tier we use: [state whether the free or paid Gemini tier is used; on the free tier
-          Google may use submitted content to improve its products]. AI output is a draft for the coach to review, not medical
-          advice.
+          Progress photos and training logs are <strong>never</strong> sent to Google or any AI service. During the beta we use
+          Google's <strong>free</strong> Gemini tier. On the free tier Google may use the content we send (the items listed
+          above) to provide, improve and develop its products, and people at Google may read it for that purpose. Please keep
+          notes and check-in answers to training details and don't include anything you wouldn't want Google to see. AI output
+          is a draft for the coach to review, not medical advice.
         </p>
       </section>
 
@@ -171,7 +172,7 @@ export function TermsPage() {
       <section>
         <h2>The beta</h2>
         <p>
-          CoachOS AI is an invite-only private beta run by [operator name]. Features may change, break or be removed, and the
+          CoachOS AI is an invite-only private beta run by Boipelo Kgope (South Africa). Features may change, break or be removed, and the
           service may be unavailable at times. Please keep your own copy of anything important.
         </p>
       </section>
@@ -223,7 +224,7 @@ export function SupportPage() {
         <h2>Get help</h2>
         <p>
           Email <Mail /> and include your coach account email and what you were trying to do. Please don't send client
-          details, passwords or photos. We aim to reply within [response time] during the beta.
+          details, passwords or photos. We aim to reply within 2 working days during the beta.
         </p>
       </section>
       <section>

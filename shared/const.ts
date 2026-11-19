@@ -21,7 +21,7 @@ export const CHECKIN_HONEYPOT_FIELD = "website";
  */
 export const SUPPORT_EMAIL = "jaydenkgope@gmail.com";
 /** Shown on the Terms and Privacy pages; update whenever their wording changes. */
-export const LEGAL_LAST_UPDATED = "5 November 2026 (draft)";
+export const LEGAL_LAST_UPDATED = "19 November 2026 (draft)";
 
 /** Shown wherever coaches enter client details during the beta. */
 export const BETA_DATA_NOTICE =
