@@ -6,6 +6,7 @@ import { PageSkeleton } from "@/components/Skeletons";
 import { CheckInBadge } from "@/components/coach/CheckInBadge";
 import { AssignedProgramCard, programLink } from "@/components/coach/AssignedProgramCard";
 import { NudgeComposer } from "@/components/coach/NudgeComposer";
+import { WelcomeBox } from "@/components/coach/WelcomeBox";
 import { ShareWithClientMenu } from "@/components/coach/ShareWithClientMenu";
 import { WhatsAppField } from "@/components/coach/WhatsAppField";
 import { formatWhatsAppNumber } from "@shared/whatsapp";
@@ -116,8 +117,11 @@ function DeleteClientCard({ clientId, clientName }: { clientId: number; clientNa
 export default function ClientProfile({ clientId }: { clientId: number }) {
   const [, navigate] = useLocation();
   // Program Builder sends coaches here with ?assigned=1 right after assigning a program.
-  const justAssigned = new URLSearchParams(useSearch()).get("assigned") === "1";
-  const clearJustAssigned = () => navigate(`/clients/${clientId}`, { replace: true });
+  const search = new URLSearchParams(useSearch());
+  const justAssigned = search.get("assigned") === "1";
+  // Dashboard's Add client sends coaches here with ?welcome=1.
+  const justAdded = search.get("welcome") === "1";
+  const clearArrivalNote = () => navigate(`/clients/${clientId}`, { replace: true });
   const utils = trpc.useUtils();
   const detailQuery = trpc.clients.detail.useQuery(
     { clientId },
@@ -292,6 +296,10 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
         </p>
       </header>
 
+      {justAdded && (
+        <WelcomeBox clientName={client.name} whatsappNumber={client.whatsappNumber} token={client.checkInToken} onDone={clearArrivalNote} />
+      )}
+
       {client.dropOffSignals.length > 0 && (
         <section className="card-surface animate-rise border-warn/40 p-4" aria-labelledby="drop-off-title">
           <h2 id="drop-off-title" className="flex items-center gap-2 text-base font-semibold">
@@ -322,7 +330,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
               whatsappNumber={client.whatsappNumber}
               program={client.assignedProgram}
               justAssigned={justAssigned}
-              onSent={clearJustAssigned}
+              onSent={clearArrivalNote}
             />
           )}
 

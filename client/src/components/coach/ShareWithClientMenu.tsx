@@ -16,6 +16,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useCoach } from "@/hooks/useCoach";
+import { welcomeMessage } from "@/lib/clientMessages";
 import { trpc } from "@/lib/trpc";
 import { programMessage, whatsAppShareLink } from "@/lib/whatsapp";
 import { ChevronDown, ClipboardCheck, Dumbbell, ExternalLink, RefreshCcw, Scale, Send, Share2 } from "lucide-react";
@@ -51,6 +53,7 @@ export function ShareWithClientMenu({
   program?: { title: string; link: string } | null;
 }) {
   const utils = trpc.useUtils();
+  const { coach } = useCoach();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const checkInLink = `${window.location.origin}/check-in/${token}`;
   const logLink = `${window.location.origin}/log/${token}`;
@@ -79,6 +82,22 @@ export function ShareWithClientMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72 border-border bg-card p-1.5 text-foreground">
           <DropdownMenuLabel className="text-xs font-semibold text-soft">Private links for {clientName}</DropdownMenuLabel>
+          <DropdownMenuItem
+            className="min-h-11 gap-2.5 rounded-lg text-sm"
+            onSelect={() =>
+              window.open(
+                whatsAppShareLink(welcomeMessage({ clientName, coachName: coach?.name ?? "your coach", checkInLink, logLink }), whatsappNumber),
+                "_blank",
+                "noopener"
+              )
+            }
+          >
+            <Send className="h-4 w-4 text-lime" aria-hidden="true" />
+            <span>
+              Send welcome message
+              <span className="block text-xs text-soft">Both links in one WhatsApp message</span>
+            </span>
+          </DropdownMenuItem>
           <DropdownMenuItem className="min-h-11 gap-2.5 rounded-lg text-sm" onSelect={() => void copy(checkInLink, "Check-in link")}>
             <ClipboardCheck className="h-4 w-4 text-lime" aria-hidden="true" />
             <span>
