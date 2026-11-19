@@ -2,28 +2,38 @@ import { useCoach } from "@/hooks/useCoach";
 import { initials } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { BRAND_NAVY, MARK_PATHS, MARK_STROKE_WIDTH, TILE_RADIUS } from "@shared/brand";
 import { APP_VERSION } from "@shared/const";
 import { LegalLinks } from "./LegalLinks";
 import { FileText, Gauge, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, UsersRound, Wand2, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 
-/** The wordmark: a lime pulse glyph riding a rounded tile. */
+/** The mark on its own: a check rising into an arrow on a lime tile (see shared/brand.ts). */
+export function LogoMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={cn("h-8 w-8 shrink-0", className)} aria-hidden="true">
+      <rect width="64" height="64" rx={TILE_RADIUS} fill="var(--brand-lime)" />
+      {MARK_PATHS.map(d => (
+        <path
+          key={d}
+          d={d}
+          fill="none"
+          stroke={BRAND_NAVY}
+          strokeWidth={MARK_STROKE_WIDTH}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ))}
+    </svg>
+  );
+}
+
+/** The wordmark: the logo tile, "CoachOS AI" and (unless compact) the beta badge. */
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
-      <span className="flex h-8 w-8 items-center justify-center rounded-[11px] bg-lime">
-        <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" aria-hidden="true">
-          <path
-            d="M2 12h4l2.2-5.5L12 18l2.4-8 1.8 2h4.2"
-            fill="none"
-            stroke="#0B1020"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </span>
+      <LogoMark />
       <span className="flex items-baseline gap-1.5">
         <span className="text-[17px] font-semibold tracking-tight text-foreground">
           CoachOS

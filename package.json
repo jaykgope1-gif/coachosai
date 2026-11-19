@@ -15,6 +15,7 @@
     "db:migrate:prod": "node scripts/migrate.mjs",
     "beta:invites": "tsx scripts/manage-beta-invites.ts",
     "admin:set": "tsx scripts/set-admin.ts",
+    "brand:assets": "tsx scripts/generate-brand-assets.ts",
     "dev:static": "vite --host 0.0.0.0 --port ${PORT:-3000} --strictPort",
     "build:static": "vite build",
     "test:db": "cross-env RUN_DB_TESTS=1 vitest run server/isolation.db.test.ts"

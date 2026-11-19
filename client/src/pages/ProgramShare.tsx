@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/AppShell";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
 
@@ -12,7 +13,7 @@ export default function ProgramShare({ token }: { token: string }) {
   return (
     <main className="program-share mx-auto min-h-dvh max-w-3xl px-5 py-8 sm:px-8">
       <header className="flex items-center justify-between gap-4 border-b border-border pb-5">
-        <button type="button" onClick={() => navigate("/login")} className="text-left"><div className="flex items-center gap-2"><span className="flex h-8 w-8 items-center justify-center rounded-lg bg-lime text-lime-foreground">↗</span><span className="text-sm font-semibold">CoachOS <span className="font-normal text-soft">AI</span></span></div></button>
+        <button type="button" onClick={() => navigate("/login")} className="text-left"><BrandMark compact /></button>
         <button type="button" onClick={() => window.print()} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft hover:text-foreground">Print program</button>
       </header>
       <section className="py-10">
