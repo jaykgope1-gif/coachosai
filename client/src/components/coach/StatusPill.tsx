@@ -1,5 +1,8 @@
 import { STATUS_LABEL, type ClientStatus } from "@shared/coach";
 import { cn } from "@/lib/utils";
+import { CircleCheck, CircleAlert, OctagonAlert, type LucideIcon } from "lucide-react";
+
+const ICONS: Record<ClientStatus, LucideIcon> = { on_track: CircleCheck, needs_attention: CircleAlert, at_risk: OctagonAlert };
 
 const STYLES: Record<ClientStatus, { dot: string; text: string; bg: string }> = {
   on_track: {
@@ -29,17 +32,18 @@ export function StatusPill({
   title?: string;
 }) {
   const style = STYLES[status];
+  const Icon = ICONS[status];
   return (
     <span
       title={title}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+        "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
         style.bg,
         style.text,
         className
       )}
     >
-      <span className={cn("h-1.5 w-1.5 rounded-full", style.dot)} />
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
       {STATUS_LABEL[status]}
     </span>
   );

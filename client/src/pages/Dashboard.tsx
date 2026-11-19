@@ -1,67 +1,93 @@
 import { StatusPill } from "@/components/coach/StatusPill";
 import { useCoach } from "@/hooks/useCoach";
-import { initials, relativeDays } from "@/lib/format";
+import { EmptyState } from "@/components/EmptyState";
+import { ListSkeleton, Skeleton } from "@/components/Skeletons";
+import { ATTENTION_ACTION_LABEL, needsAttentionToday, type AttentionItem } from "@/lib/attention";
+import { AWAITING_FIRST_CHECK_IN, adherenceLabel, averageAdherence, initials, relativeDays } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import type { ClientSummary } from "@shared/coach";
 import { BETA_DATA_NOTICE } from "@shared/const";
-import { AlertTriangle, ArrowRight, CircleAlert, Plus, Sparkles, Users, RotateCcw } from "lucide-react";
+import { ArrowRight, CheckCircle2, Inbox, Link2, Plus, RotateCcw, Sparkles, TriangleAlert, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
 
-function MetricCard({
-  label,
-  value,
-  hint,
-  tone = "neutral",
-}: {
-  label: string;
-  value: string;
-  hint: string;
-  tone?: "neutral" | "danger" | "warn" | "lime";
-}) {
-  const toneClass = {
-    neutral: "text-foreground",
-    danger: "text-danger",
-    warn: "text-warn",
-    lime: "text-lime",
-  }[tone];
+/** One row of "Needs attention today": who, why, and the single thing to do. */
+function AttentionRow({ item }: { item: AttentionItem }) {
+  const [, navigate] = useLocation();
+  const { client, action, reason } = item;
+  const run = async () => {
+    if (action === "read") return navigate(`/check-ins?client=${client.id}`);
+    if (action === "review") return navigate(`/clients/${client.id}`);
+    const link = `${window.location.origin}/check-in/${client.checkInToken}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success(`${client.name}'s check-in link copied. Paste it into WhatsApp or a text to nudge them.`);
+    } catch {
+      toast.error("Couldn't copy automatically. Open their profile and use Share with client.");
+    }
+  };
+  const ActionIcon = action === "read" ? Inbox : action === "nudge" ? Link2 : ArrowRight;
   return (
-    <div className="card-surface p-4">
-      <div className="label-caps">{label}</div>
-      <div className={cn("tnum mt-2 text-3xl font-semibold", toneClass)}>{value}</div>
-      <div className="mt-1 text-xs text-soft">{hint}</div>
-    </div>
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3 first:border-t-0">
+      <button type="button" onClick={() => navigate(`/clients/${client.id}`)} className="group flex min-w-0 flex-1 basis-56 items-center gap-3 text-left">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold">
+          {initials(client.name)}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="truncate text-sm font-semibold group-hover:text-lime">{client.name}</span>
+            <StatusPill status={client.status} />
+          </span>
+          <span className="mt-0.5 block text-sm text-soft">{reason}</span>
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={run}
+        className={cn(
+          "tap flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors max-sm:ml-13",
+          action === "read" ? "border border-lime/40 bg-lime-soft text-lime hover:bg-lime/20" : "border border-border text-foreground hover:border-lime/50"
+        )}
+      >
+        <ActionIcon className="h-4 w-4" aria-hidden="true" />
+        {ATTENTION_ACTION_LABEL[action]}
+      </button>
+    </li>
   );
 }
 
-function AlertRow({ client }: { client: ClientSummary }) {
-  const [, navigate] = useLocation();
-  const atRisk = client.status === "at_risk";
+function NeedsAttentionToday({ clients }: { clients: ClientSummary[] }) {
+  const items = needsAttentionToday(clients);
   return (
-    <button
-      type="button"
-      onClick={() => navigate(`/clients/${client.id}`)}
-      className="group flex w-full items-center gap-3 border-t border-border px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-white/4"
-    >
-      <span
-        className={cn(
-          "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
-          atRisk ? "bg-danger/15 text-danger" : "bg-warn/15 text-warn"
-        )}
-      >
-        {initials(client.name)}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-semibold">{client.name}</span>
-          <StatusPill status={client.status} />
+    <section className="card-surface animate-rise overflow-hidden" aria-labelledby="attention-title">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4 pb-3">
+        <h2 id="attention-title" className="flex items-center gap-2 text-base font-semibold">
+          <TriangleAlert className="h-4 w-4 text-warn" aria-hidden="true" />
+          Needs attention today
+        </h2>
+        <span className="text-sm text-soft">
+          {items.length === 0 ? "All clear" : `${items.length} ${items.length === 1 ? "client" : "clients"}`}
         </span>
-        <span className="mt-0.5 block truncate text-xs text-soft">{client.statusReason}</span>
-      </span>
-      <ArrowRight className="h-4 w-4 shrink-0 text-soft transition-transform group-hover:translate-x-0.5" />
-    </button>
+      </div>
+      {items.length === 0 ? (
+        <div className="flex items-center gap-3 border-t border-border px-4 py-5">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-lime" aria-hidden="true" />
+          <p className="text-sm text-soft">
+            {clients.length === 0
+              ? "Add a client below and send them their check-in link. Anyone who needs you will show up here."
+              : "Nobody needs you right now: no unread flagged check-ins, and everyone has checked in recently."}
+          </p>
+        </div>
+      ) : (
+        <ul className="border-t border-border">
+          {items.map(item => (
+            <AttentionRow key={item.client.id} item={item} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -71,32 +97,34 @@ function RosterRow({ client }: { client: ClientSummary }) {
     <button
       type="button"
       onClick={() => navigate(`/clients/${client.id}`)}
-      className="group flex w-full items-center gap-3 border-t border-border px-4 py-3.5 text-left transition-colors first:border-t-0 hover:bg-white/4 sm:gap-4"
+      className="group flex min-h-16 w-full items-center gap-3 border-t border-border px-4 py-3 text-left transition-colors first:border-t-0 hover:bg-white/4 sm:gap-4"
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold">
         {initials(client.name)}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2">
-          <span className="truncate text-sm font-semibold">{client.name}</span>
+        <span className="block truncate text-sm font-semibold">{client.name}</span>
+        <span className="mt-0.5 flex items-center gap-2 text-xs text-soft">
           {client.unreadCheckIns > 0 && (
-            <span className="rounded-full bg-lime-soft px-1.5 py-px text-[10px] font-bold text-lime">
+            <span className="shrink-0 rounded-full bg-lime-soft px-1.5 py-px font-bold text-lime">
               {client.unreadCheckIns} new
             </span>
           )}
-        </span>
-        <span className="mt-0.5 block truncate text-xs text-soft">
-          {client.goal} · {client.experienceLevel} · {client.daysPerWeek}×/week
+          <span className="truncate">
+            {client.awaitingFirstCheckIn ? AWAITING_FIRST_CHECK_IN : `${client.goal} · ${client.daysPerWeek}×/week`}
+          </span>
         </span>
       </span>
-      <span className="hidden shrink-0 text-right sm:block">
-        <span className="tnum block text-sm font-semibold">{client.weeklyAdherence}%</span>
-        <span className="block text-[11px] text-soft">adherence</span>
+      <span className="hidden w-28 shrink-0 text-right sm:block">
+        <span className="tnum block text-sm font-semibold">{adherenceLabel(client)}</span>
+        <span className="block text-xs text-soft">{client.awaitingFirstCheckIn ? "no check-in yet" : "adherence"}</span>
       </span>
       <span className="hidden w-24 shrink-0 text-right text-xs text-soft md:block">
         {relativeDays(client.lastCheckInAt)}
       </span>
-      <StatusPill status={client.status} className="shrink-0" />
+      <span className="flex shrink-0 justify-end sm:w-36">
+        <StatusPill status={client.status} />
+      </span>
     </button>
   );
 }
@@ -121,14 +149,14 @@ function FirstSteps({ clients }: { clients: ClientSummary[] }) {
     {
       done: realClients.some(client => client.lastCheckInAt),
       title: "Send their check-in link",
-      detail: "Open the client → Copy check-in link, and send it to them. Their answers arrive in Check-ins with an AI summary.",
+      detail: "Open the client → Share with client → Copy check-in link, and send it to them. Their answers arrive in Check-ins with an AI summary.",
     },
     {
       done: false,
       title: "Build a program draft",
       detail: "Open the client → Build a program. It's an AI draft for you to review and edit before you send anything.",
     },
-    { done: false, title: "Share their training log link", detail: "Open the client → Copy training log link, so they can log weight and lifts." },
+    { done: false, title: "Share their training log link", detail: "Open the client → Share with client → Copy training log link, so they can log weight and lifts." },
     { done: false, title: "Set your own password", detail: "If you were given a temporary password, change it in Account settings." },
   ];
   if (hidden) return null;
@@ -145,7 +173,7 @@ function FirstSteps({ clients }: { clients: ClientSummary[] }) {
     <section className="card-surface animate-rise p-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">First steps</h2>
-        <button type="button" onClick={hide} className="text-xs font-semibold text-soft hover:text-foreground">
+        <button type="button" onClick={hide} className="tap -my-2 inline-flex items-center text-sm font-semibold text-soft hover:text-foreground">
           Hide this
         </button>
       </div>
@@ -154,7 +182,7 @@ function FirstSteps({ clients }: { clients: ClientSummary[] }) {
           <li key={step.title} className="flex gap-3">
             <span
               className={cn(
-                "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
                 step.done ? "bg-lime text-lime-foreground" : "border border-border text-soft"
               )}
               aria-label={step.done ? "Done" : `Step ${index + 1}`}
@@ -201,14 +229,17 @@ export default function Dashboard() {
 
   if (clientsQuery.isLoading) {
     return (
-      <div className="space-y-4">
-        <div className="shimmer h-28 rounded-2xl" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[0, 1, 2, 3].map(index => (
-            <div key={index} className="shimmer h-24 rounded-2xl" />
-          ))}
+      <div className="space-y-5">
+        <div className="space-y-3">
+          <Skeleton className="h-0.5 w-9 rounded-full" />
+          <Skeleton className="h-8 w-3/4 max-w-md rounded-xl" />
         </div>
-        <div className="shimmer h-64 rounded-2xl" />
+        <div className="card-surface overflow-hidden">
+          <ListSkeleton rows={3} />
+        </div>
+        <div className="card-surface overflow-hidden">
+          <ListSkeleton rows={5} />
+        </div>
       </div>
     );
   }
@@ -230,15 +261,13 @@ export default function Dashboard() {
   }
 
   const clients = clientsQuery.data ?? [];
-  const atRisk = clients.filter(client => client.status === "at_risk");
-  const needsAttention = clients.filter(client => client.status === "needs_attention");
-  const alerts = [...atRisk, ...needsAttention];
-  const avgAdherence =
-    clients.length > 0
-      ? Math.round(
-          clients.reduce((total, client) => total + client.weeklyAdherence, 0) / clients.length
-        )
-      : 0;
+  const counts = {
+    at_risk: clients.filter(client => client.status === "at_risk").length,
+    needs_attention: clients.filter(client => client.status === "needs_attention").length,
+    on_track: clients.filter(client => client.status === "on_track").length,
+  };
+  const attention = needsAttentionToday(clients);
+  const avgAdherence = averageAdherence(clients);
   const firstName = coach?.name?.split(" ")[0] ?? "Coach";
 
   return (
@@ -247,11 +276,11 @@ export default function Dashboard() {
         <div className="pulse-rule mb-4" />
         <h1 className="text-2xl font-semibold sm:text-[28px]">
           {clients.length} {clients.length === 1 ? "client" : "clients"}.{" "}
-          {alerts.length === 0 ? (
-            <span className="text-lime">Everyone is on track.</span>
+          {attention.length === 0 ? (
+            <span className="text-lime">Nothing needs you today.</span>
           ) : (
-            <span className="text-danger">
-              {alerts.length} {alerts.length === 1 ? "needs" : "need"} you today.
+            <span className="text-warn">
+              {attention.length} {attention.length === 1 ? "needs" : "need"} you today.
             </span>
           )}
         </h1>
@@ -259,85 +288,51 @@ export default function Dashboard() {
           <span>Good to see you, {firstName}.</span>
           {clients.some(client => client.isSample) && (
             <>
-              <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold">Sample data</span>
-              <span className="text-[11px]">Example clients for the beta — not real people or results.</span>
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold">Sample data</span>
+              <span className="text-xs">Example clients for the beta — not real people or results.</span>
             </>
           )}
         </p>
       </header>
 
+      <NeedsAttentionToday clients={clients} />
+
       <FirstSteps clients={clients} />
-
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricCard
-          label="At risk"
-          value={String(atRisk.length)}
-          hint={atRisk.length ? "Gone quiet or missing check-ins" : "Nobody has drifted"}
-          tone={atRisk.length ? "danger" : "lime"}
-        />
-        <MetricCard
-          label="Needs attention"
-          value={String(needsAttention.length)}
-          hint="Flagged or falling behind"
-          tone={needsAttention.length ? "warn" : "neutral"}
-        />
-        <MetricCard
-          label="On track"
-          value={String(clients.length - alerts.length)}
-          hint="Trainings and check-ins landing"
-          tone="lime"
-        />
-        <MetricCard
-          label="Avg adherence"
-          value={`${avgAdherence}%`}
-          hint="Sessions completed vs planned"
-          tone="neutral"
-        />
-      </section>
-
-      <section className="card-surface animate-rise overflow-hidden">
-        <div className="flex items-center gap-2 px-4 pt-4 pb-3">
-          <AlertTriangle className="h-4 w-4 text-danger" />
-          <h2 className="text-sm font-semibold">At-risk clients</h2>
-          <span className="text-xs text-soft">
-            {alerts.length === 0
-              ? "Nobody is drifting right now"
-              : `${alerts.length} to review`}
-          </span>
-        </div>
-        {alerts.length === 0 ? (
-          <div className="flex items-center gap-3 border-t border-border px-4 py-5">
-            <CircleAlert className="h-4 w-4 text-lime" />
-            <p className="text-sm text-soft">
-              Every client has checked in recently and is hitting their sessions.
-            </p>
-          </div>
-        ) : (
-          <div className="border-t border-border">
-            {alerts.map(client => (
-              <AlertRow key={client.id} client={client} />
-            ))}
-          </div>
-        )}
-      </section>
 
       <section className="card-surface animate-rise overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 pb-3">
-          <div className="flex items-center gap-2">
-            <Users className="h-4 w-4 text-soft" />
-            <h2 className="text-sm font-semibold">Your roster</h2>
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-base font-semibold">
+              <Users className="h-4 w-4 text-soft" aria-hidden="true" />
+              Your roster
+            </h2>
+            {clients.length > 0 && (
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-soft">
+                <span>{counts.at_risk} at risk</span>
+                <span>{counts.needs_attention} need attention</span>
+                <span>{counts.on_track} on track</span>
+                <span>Avg adherence {avgAdherence === null ? "—" : `${avgAdherence}%`}</span>
+              </p>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={() => navigate("/program-builder")}
-            className="flex items-center gap-1.5 rounded-xl border border-lime/40 bg-lime-soft px-3 py-1.5 text-xs font-semibold text-lime transition-colors hover:bg-lime/20"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            Build a program
-          </button>
-          <button type="button" onClick={() => setShowAdd(value => !value)} className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground">
-            <Plus className="h-3.5 w-3.5" /> Add client
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => navigate("/program-builder")}
+              className="tap flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-sm font-semibold text-soft transition-colors hover:text-foreground"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              Build a program
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAdd(value => !value)}
+              aria-expanded={showAdd}
+              className="tap flex items-center gap-1.5 rounded-xl bg-lime px-3.5 py-2 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" /> Add client
+            </button>
+          </div>
         </div>
 
         {showAdd && (
@@ -355,7 +350,7 @@ export default function Dashboard() {
               ] as const).map(([key, label, placeholder]) => (
                 <div key={key} className={key === "injuriesNotes" ? "sm:col-span-2" : ""}>
                   <label className="label-caps" htmlFor={`add-${key}`}>{label}</label>
-                  <input id={`add-${key}`} className="field mt-1.5" placeholder={placeholder} required={key !== "injuriesNotes" && key !== "email"} value={form[key]} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} />
+                  <input id={`add-${key}`} className="field mt-1.5" maxLength={key === "injuriesNotes" ? 1000 : key === "email" ? 320 : key === "equipment" ? 255 : 160} placeholder={placeholder} required={key !== "injuriesNotes" && key !== "email"} value={form[key]} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} />
                 </div>
               ))}
               <div>
@@ -372,18 +367,25 @@ export default function Dashboard() {
                 + Add an email (optional, not needed for the beta)
               </button>
             )}
-            <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setShowAdd(false)} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">Cancel</button><button type="submit" disabled={createClient.isPending} className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground">{createClient.isPending ? "Adding…" : "Add client"}</button></div>
+            <div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setShowAdd(false)} className="tap rounded-xl border border-border px-3 py-2 text-sm font-semibold text-soft">Cancel</button><button type="submit" disabled={createClient.isPending} className="tap rounded-xl bg-lime px-3.5 py-2 text-sm font-semibold text-lime-foreground">{createClient.isPending ? "Adding…" : "Add client"}</button></div>
           </form>
         )}
 
         {clients.length === 0 ? (
-          <div className="border-t border-border px-4 py-8 text-center">
-            <p className="text-sm font-semibold">No clients yet</p>
-            <p className="mt-1 text-sm text-soft">
-              Click <strong className="text-foreground">Add client</strong> above to add your first one. Use a first name or
-              initials only.
-            </p>
-          </div>
+          <EmptyState
+            className="border-t border-border"
+            icon={UserPlus}
+            title="No clients yet"
+            action={
+              !showAdd && (
+                <button type="button" onClick={() => setShowAdd(true)} className="tap rounded-xl bg-lime px-4 py-2 text-sm font-semibold text-lime-foreground">
+                  Add your first client
+                </button>
+              )
+            }
+          >
+            Add a client (first name or initials), then send them their check-in link from their profile.
+          </EmptyState>
         ) : (
           <div className="border-t border-border">
             {clients.map(client => (
@@ -394,7 +396,7 @@ export default function Dashboard() {
         {clients.some(client => client.isSample) && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
             <span className="text-xs text-soft">Ready to use your own roster? Remove the example clients.</span>
-            <button type="button" onClick={() => window.confirm("Remove all Sample data? This cannot be undone.") && startFresh.mutate()} disabled={startFresh.isPending} className="flex items-center gap-1.5 text-xs font-semibold text-warn hover:text-foreground">
+            <button type="button" onClick={() => window.confirm("Remove all Sample data? This cannot be undone.") && startFresh.mutate()} disabled={startFresh.isPending} className="tap flex items-center gap-1.5 text-sm font-semibold text-warn hover:text-foreground">
               <RotateCcw className="h-3.5 w-3.5" /> {startFresh.isPending ? "Removing…" : "Start fresh"}
             </button>
           </div>

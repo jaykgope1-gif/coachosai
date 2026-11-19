@@ -62,12 +62,25 @@ export function serveStatic(app: Express) {
     );
   }
 
-  app.use(express.static(distPath));
+  app.use(express.static(distPath, { setHeaders: (res, filePath) => res.setHeader("Cache-Control", cacheControlFor(filePath)) }));
 
   // fall through to index.html if the file doesn't exist
   app.use("*", (req, res, next) => {
     // Unknown API paths must 404 rather than receive the SPA shell.
     if (req.originalUrl.startsWith("/api/")) return next();
-    res.sendFile(path.resolve(distPath, "index.html"));
+    res.set("Cache-Control", cacheControlFor("index.html")).sendFile(path.resolve(distPath, "index.html"));
   });
+}
+
+/**
+ * Built files in /assets have a fingerprint in their name that changes on
+ * every build, so browsers may keep them for a year. Everything else
+ * (index.html, icons) is re-checked on each visit so a deploy shows at once.
+ */
+export function cacheControlFor(filePath: string): string {
+  const normalised = filePath.split(path.sep).join("/");
+  if (/\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.(js|css|woff2?|png|svg|jpg|webp)$/.test(normalised)) {
+    return "public, max-age=31536000, immutable";
+  }
+  return "no-cache";
 }

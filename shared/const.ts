@@ -26,5 +26,7 @@ export const LEGAL_LAST_UPDATED = "19 November 2026 (draft)";
 /** Shown wherever coaches enter client details during the beta. */
 export const BETA_DATA_NOTICE =
   "Beta: please use first names or initials only. Keep injury notes to what matters for training (e.g. \"sore left knee\"): no diagnoses, medication, phone numbers, emails or ID numbers.";
+/** Longest answer a client can type in each check-in text box. */
+export const CHECKIN_TEXT_MAX = 500;
 export const CHECKIN_CONSENT_TEXT = "Your coach will see these answers.";
 export const APP_VERSION = "1.0.0-beta";

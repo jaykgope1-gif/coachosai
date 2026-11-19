@@ -128,9 +128,16 @@ export type ClientSummary = {
   currentWeightKg: number;
   lastCheckInAt: string | null;
   daysSinceCheckIn: number | null;
+  /** Sessions done vs planned, %. Meaningless (and shown as "—") while awaitingFirstCheckIn. */
   weeklyAdherence: number;
+  /** True until the client's first check-in: there is nothing to measure yet. */
+  awaitingFirstCheckIn: boolean;
   missedCheckIns: number;
   unreadCheckIns: number;
+  /** Unread check-ins that were flagged: the first thing a coach should read. */
+  unreadFlaggedCheckIns: number;
+  /** Private token behind the client's check-in and training log links (coach-only data). */
+  checkInToken: string;
   /** Flag on the newest check-in — drives the dashboard alert panel. */
   lastCheckInFlag: CheckInFlag | null;
   isSample: boolean;
@@ -143,7 +150,6 @@ export type ClientDetail = ClientSummary & {
   sessionsPlanned: number;
   sessionsCompleted: number;
   startedOn: string;
-  checkInToken: string;
   /** From the client's own logs when they have any; otherwise the stored sample series. */
   progress: ProgressPoint[];
   /** Self-logged entries, newest first (last 180 days). */

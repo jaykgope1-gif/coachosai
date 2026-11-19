@@ -47,8 +47,11 @@
 
 /*
  * CoachOS AI runs on a single, deliberate palette: deep navy #0B1020 for the
- * body, #FFFFFF for facts, soft grey #A0A7B8 for secondary text and electric
+ * body, #FFFFFF for facts, soft grey #B4BBCB for secondary text and electric
  * lime #C6FF3D reserved for action and liveness.
+ *
+ * Contrast (WCAG AA needs 4.5:1 for text): soft grey is 6.1:1 or better on
+ * every surface (8.9:1 on cards), placeholders 5.7:1, danger red 4.6:1 or better.
  */
 :root,
 .dark {
@@ -57,10 +60,10 @@
   --brand-ink: #0b1020;
   --brand-lime: #c6ff3d;
   --brand-lime-soft: rgba(198, 255, 61, 0.14);
-  --brand-soft: #a0a7b8;
-  --brand-soft-light: #c9cfdc;
+  --brand-soft: #b4bbcb;
+  --brand-soft-light: #d6dbe6;
   --brand-warn: #ffc46b;
-  --brand-danger: #ff6b57;
+  --brand-danger: #ff7a68;
 
   --background: #0b1020;
   --foreground: #ffffff;
@@ -73,10 +76,10 @@
   --secondary: #1b2440;
   --secondary-foreground: #e8ecf5;
   --muted: #18203a;
-  --muted-foreground: #a0a7b8;
+  --muted-foreground: #b4bbcb;
   --accent: #1e2946;
   --accent-foreground: #ffffff;
-  --destructive: #ff6b57;
+  --destructive: #ff7a68;
   --destructive-foreground: #0b1020;
   --border: rgba(255, 255, 255, 0.09);
   --input: rgba(255, 255, 255, 0.12);
@@ -84,8 +87,8 @@
   --chart-1: #c6ff3d;
   --chart-2: #6ea8ff;
   --chart-3: #ffc46b;
-  --chart-4: #ff6b57;
-  --chart-5: #a0a7b8;
+  --chart-4: #ff7a68;
+  --chart-5: #b4bbcb;
 }
 
 @layer base {
@@ -161,7 +164,7 @@
   }
 
   .label-caps {
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     line-height: 1rem;
     text-transform: uppercase;
     letter-spacing: 0.08em;
@@ -175,17 +178,37 @@
     border: 1px solid var(--border);
     border-radius: 0.75rem;
     padding: 0.625rem 0.75rem;
-    font-size: 0.9375rem;
+    /* 16px: iPhones zoom the page when a smaller text box is tapped. */
+    font-size: 1rem;
+    line-height: 1.4;
     color: var(--foreground);
   }
+  @media (min-width: 1024px) {
+    .field {
+      font-size: 0.9375rem;
+    }
+  }
   .field::placeholder {
-    color: rgba(160, 167, 184, 0.7);
+    color: #959db0;
   }
   .field:focus {
     outline: none;
     border-color: rgba(198, 255, 61, 0.55);
     box-shadow: 0 0 0 3px rgba(198, 255, 61, 0.12);
   }
+  /* At least 44 × 44px to tap on touch screens (Apple and WCAG guidance). */
+  @media (pointer: coarse), (max-width: 1023px) {
+    .tap {
+      min-height: 2.75rem;
+      min-width: 2.75rem;
+    }
+  }
+
+  /* Keeps the last part of a page clear of the phone's bottom tab bar. */
+  .pb-tabbar {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+
   select.field option {
     background: #131b31;
     color: #ffffff;

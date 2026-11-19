@@ -2,7 +2,10 @@ import { ProgressChart } from "@/components/coach/ProgressChart";
 import { ProgressPhotos } from "@/components/coach/ProgressPhotos";
 import { BETA_DATA_NOTICE } from "@shared/const";
 import { StatusPill } from "@/components/coach/StatusPill";
-import { flagLabel, relativeDays, shortDate } from "@/lib/format";
+import { PageSkeleton } from "@/components/Skeletons";
+import { CheckInBadge } from "@/components/coach/CheckInBadge";
+import { ShareWithClientMenu } from "@/components/coach/ShareWithClientMenu";
+import { AWAITING_FIRST_CHECK_IN, adherenceLabel, relativeDays, sessionsLabel, shortDate } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import {
@@ -10,7 +13,6 @@ import {
   CheckCircle2,
   ClipboardList,
   Dumbbell,
-  Link2,
   NotebookPen,
   Pencil,
   Scale,
@@ -76,7 +78,7 @@ function DeleteClientCard({ clientId, clientName }: { clientId: number; clientNa
         links stop working at once. This can't be undone.
       </p>
       {!confirming ? (
-        <button type="button" onClick={() => setConfirming(true)} className="mt-3 rounded-xl border border-danger/50 px-3 py-2 text-xs font-semibold text-danger hover:bg-danger/10">
+        <button type="button" onClick={() => setConfirming(true)} className="tap mt-3 rounded-xl border border-danger/50 px-3 py-2 text-sm font-semibold text-danger hover:bg-danger/10">
           Delete this client…
         </button>
       ) : (
@@ -92,10 +94,10 @@ function DeleteClientCard({ clientId, clientName }: { clientId: number; clientNa
             <input className="field mt-1.5" autoComplete="off" value={typed} onChange={event => setTyped(event.target.value)} />
           </label>
           <div className="flex gap-2">
-            <button type="button" onClick={() => { setConfirming(false); setTyped(""); }} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">
+            <button type="button" onClick={() => { setConfirming(false); setTyped(""); }} className="tap rounded-xl border border-border px-3 py-2 text-sm font-semibold text-soft">
               Cancel
             </button>
-            <button type="submit" disabled={!matches || deleteClient.isPending} className="rounded-xl bg-danger px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">
+            <button type="submit" disabled={!matches || deleteClient.isPending} className="tap rounded-xl bg-danger px-3 py-2 text-xs font-semibold text-lime-foreground disabled:opacity-50">
               {deleteClient.isPending ? "Deleting…" : "Permanently delete"}
             </button>
           </div>
@@ -149,14 +151,6 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
     onError: error => toast.error(error.message),
   });
 
-  const rotateCheckInLink = trpc.clients.rotateCheckInLink.useMutation({
-    onSuccess: () => {
-      detailQuery.refetch();
-      toast.success("Old check-in and training log links revoked; new links created.");
-    },
-    onError: error => toast.error(error.message),
-  });
-
   const revokeProgramShare = trpc.programs.revokeShare.useMutation({
     onSuccess: () => {
       detailQuery.refetch();
@@ -173,14 +167,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
     onError: error => toast.error(error.message),
   });
 
-  if (detailQuery.isLoading) {
-    return (
-      <div className="space-y-4">
-        <div className="shimmer h-32 rounded-2xl" />
-        <div className="shimmer h-80 rounded-2xl" />
-      </div>
-    );
-  }
+  if (detailQuery.isLoading) return <PageSkeleton />;
 
   if (detailQuery.error || !detailQuery.data) {
     return (
@@ -201,18 +188,6 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
   }
 
   const client = detailQuery.data;
-  const checkInLink = `${window.location.origin}/check-in/${client.checkInToken}`;
-  const logLink = `${window.location.origin}/log/${client.checkInToken}`;
-
-  const copyLink = async (link: string, label: string) => {
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.success(`${label} copied.`);
-    } catch {
-      toast.error("Could not copy automatically — select the link and copy it.");
-    }
-  };
-  const copyCheckInLink = () => copyLink(checkInLink, "Check-in link");
   const assignedLink = client.assignedProgram?.shareToken ? `${window.location.origin}/program/${client.assignedProgram.shareToken}` : null;
   const copyAssignedLink = async () => {
     if (!assignedLink) return;
@@ -223,7 +198,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
     <div className="space-y-5">
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground"
+        className="tap inline-flex items-center gap-1.5 text-sm font-semibold text-soft transition-colors hover:text-foreground"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         Roster
@@ -248,38 +223,20 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={copyCheckInLink}
-              className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground"
-            >
-              <Link2 className="h-3.5 w-3.5" />
-              Copy check-in link
-            </button>
-            <button
-              type="button"
-              onClick={() => copyLink(logLink, "Training log link")}
-              className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground"
-            >
-              <Scale className="h-3.5 w-3.5" />
-              Copy training log link
-            </button>
-            <button
-              type="button"
-              onClick={() => rotateCheckInLink.mutate({ clientId: client.id })}
-              disabled={rotateCheckInLink.isPending}
-              className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground disabled:opacity-60"
-            >
-              {rotateCheckInLink.isPending ? "Rotating…" : "Revoke old link"}
-            </button>
-            <button
-              type="button"
               onClick={() => navigate(`/program-builder/${client.id}`)}
-              className="flex items-center gap-1.5 rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground transition-opacity hover:opacity-90"
+              className="tap flex items-center gap-1.5 rounded-xl bg-lime px-4 py-2 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90"
             >
-              <Wand2 className="h-3.5 w-3.5" />
+              <Wand2 className="h-4 w-4" aria-hidden="true" />
               Build a program
             </button>
-            <button type="button" onClick={() => setEditing(value => !value)} className="flex items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground">
-              <Pencil className="h-3.5 w-3.5" /> Edit client
+            <ShareWithClientMenu clientId={client.id} clientName={client.name} token={client.checkInToken} />
+            <button
+              type="button"
+              onClick={() => setEditing(value => !value)}
+              aria-expanded={editing}
+              className="tap flex items-center gap-1.5 rounded-xl border border-border px-3.5 py-2 text-sm font-semibold text-soft transition-colors hover:text-foreground"
+            >
+              <Pencil className="h-4 w-4" aria-hidden="true" /> Edit client
             </button>
           </div>
         </div>
@@ -291,7 +248,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
               {(["name", ...(showEmail || editForm.email ? (["email"] as const) : []), "goal", "equipment", "focusLift", "injuriesNotes"] as const).map(key => (
                 <label key={key} className={key === "injuriesNotes" ? "sm:col-span-2" : ""}>
                   <span className="label-caps">{key === "injuriesNotes" ? "Injuries / notes" : key === "focusLift" ? "Key lift (feeds the progress chart)" : key === "name" ? "First name or initials" : key === "email" ? "Email (optional)" : key}</span>
-                  <input className="field mt-1.5" placeholder={key === "focusLift" ? "e.g. Back squat" : undefined} value={editForm[key]} onChange={event => setEditForm(current => ({ ...current, [key]: event.target.value }))} />
+                  <input className="field mt-1.5" maxLength={key === "injuriesNotes" ? 1000 : key === "email" ? 320 : key === "equipment" ? 255 : key === "focusLift" ? 80 : 160} placeholder={key === "focusLift" ? "e.g. Back squat" : undefined} value={editForm[key]} onChange={event => setEditForm(current => ({ ...current, [key]: event.target.value }))} />
                 </label>
               ))}
               <label><span className="label-caps">Experience</span><select className="field mt-1.5" value={editForm.experienceLevel} onChange={event => setEditForm(current => ({ ...current, experienceLevel: event.target.value }))}>{["Beginner", "Intermediate", "Advanced"].map(level => <option key={level}>{level}</option>)}</select></label>
@@ -308,8 +265,8 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
 
         <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border pt-4 sm:grid-cols-5">
           {[
-            { label: "Adherence", value: `${client.weeklyAdherence}%` },
-            { label: "Sessions done", value: `${client.sessionsCompleted}/${client.sessionsPlanned}` },
+            { label: "Adherence", value: adherenceLabel(client) },
+            { label: "Sessions done", value: sessionsLabel(client) },
             { label: "Last check-in", value: relativeDays(client.lastCheckInAt) },
             { label: "Last logged", value: client.lastLoggedOn ? relativeDays(client.lastLoggedOn) : "Never" },
             {
@@ -323,6 +280,12 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
             </div>
           ))}
         </div>
+        {client.awaitingFirstCheckIn && (
+          <p className="mt-2 text-xs text-soft">
+            {AWAITING_FIRST_CHECK_IN}: adherence and sessions appear after {client.name}'s first check-in. Send them the link
+            from Share with client.
+          </p>
+        )}
         <p className="mt-3 rounded-xl bg-white/4 px-3 py-2 text-xs text-soft">
           <span className="font-semibold text-foreground">Status:</span> {client.statusReason}
         </p>
@@ -369,7 +332,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                       aria-label="Delete bodyweight entry"
                       disabled={deleteLog.isPending}
                       onClick={() => window.confirm("Delete this bodyweight entry?") && deleteLog.mutate({ kind: "bodyweight", id: entry.id })}
-                      className="rounded-lg p-1.5 text-soft hover:text-danger disabled:opacity-50"
+                      className="tap flex items-center justify-center rounded-lg p-1.5 text-soft hover:text-danger disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -405,7 +368,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                       aria-label="Delete lift entry"
                       disabled={deleteLog.isPending}
                       onClick={() => window.confirm("Delete this lift entry?") && deleteLog.mutate({ kind: "lift", id: entry.id })}
-                      className="rounded-lg p-1.5 text-soft hover:text-danger disabled:opacity-50"
+                      className="tap flex items-center justify-center rounded-lg p-1.5 text-soft hover:text-danger disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -432,9 +395,9 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                     className="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0"
                   >
                     {session.status === "completed" ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-lime" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-lime" aria-label="Completed" />
                     ) : (
-                      <XCircle className="h-4 w-4 shrink-0 text-danger" />
+                      <XCircle className="h-4 w-4 shrink-0 text-danger" aria-label="Missed" />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{session.name}</div>
@@ -444,7 +407,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                       <div className="tnum text-sm font-semibold">
                         {session.volumeKg.toLocaleString()} kg
                       </div>
-                      <div className="text-[11px] text-soft">
+                      <div className="text-xs text-soft">
                         {shortDate(session.performedAt)}
                         {session.status === "missed" ? " · missed" : ""}
                       </div>
@@ -473,19 +436,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                       <span className="text-xs text-soft">
                         {relativeDays(checkIn.submittedAt)}
                       </span>
-                      {checkIn.summaryPending ? (
-                        <span className="rounded-full bg-warn/12 px-2 py-0.5 text-[11px] font-semibold text-warn">
-                          Summary pending
-                        </span>
-                      ) : checkIn.flag === "attention" ? (
-                        <span className="rounded-full bg-warn/12 px-2 py-0.5 text-[11px] font-semibold text-warn">
-                          {flagLabel(checkIn.flag)}
-                        </span>
-                      ) : (
-                        <span className="rounded-full bg-lime-soft px-2 py-0.5 text-[11px] font-semibold text-lime">
-                          {flagLabel(checkIn.flag)}
-                        </span>
-                      )}
+                      <CheckInBadge checkIn={checkIn} />
                     </div>
                     <p className="mt-2 text-sm leading-relaxed whitespace-pre-line text-soft-light">
                       {checkIn.summaryPending
@@ -533,7 +484,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                       className="rounded-xl border border-border bg-white/3 px-3 py-2.5"
                     >
                       <summary className="cursor-pointer text-sm font-medium">
-                        {day.day} — {day.focus}
+                        {day.focus ? `${day.day} — ${day.focus}` : day.day}
                         <span className="ml-2 text-xs font-normal text-soft">
                           {day.exercises.length} exercises
                         </span>
@@ -621,7 +572,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                   type="button"
                   disabled={!notesDirty || saveNotes.isPending}
                   onClick={() => saveNotes.mutate({ clientId: client.id, body: notes })}
-                  className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                  className="tap rounded-xl bg-lime px-3.5 py-2 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
                   {saveNotes.isPending ? "Saving…" : "Save notes"}
                 </button>

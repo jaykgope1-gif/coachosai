@@ -1,3 +1,4 @@
+import { ListSkeleton } from "@/components/Skeletons";
 import { relativeDays } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { Copy, KeyRound, UsersRound } from "lucide-react";
@@ -69,7 +70,7 @@ export default function AdminCoaches() {
           <h2 className="text-sm font-semibold">Coach accounts</h2>
         </div>
         {coaches.isLoading ? (
-          <div className="shimmer m-4 h-24 rounded-xl" />
+          <ListSkeleton rows={3} />
         ) : coaches.error ? (
           <div className="border-t border-border px-4 py-5">
             <p className="text-sm text-soft">{coaches.error.message}</p>
@@ -83,7 +84,7 @@ export default function AdminCoaches() {
               <li key={coach.id} className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">
-                    {coach.name} {coach.isAdmin && <span className="ml-1 text-[11px] font-semibold text-lime">admin</span>}
+                    {coach.name} {coach.isAdmin && <span className="ml-1 text-xs font-semibold text-lime">admin</span>}
                   </div>
                   <div className="truncate text-xs text-soft">
                     {coach.email} · last signed in {relativeDays(new Date(coach.lastSignedIn).toISOString()).toLowerCase()}

@@ -124,6 +124,23 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.isSessionRevoked(sid)).toBe(true);
   });
 
+  it("roster counts unread flagged check-ins per coach and marks clients still waiting for a first check-in", async () => {
+    const flagged = await db.createCheckIn({ clientId: ids.clientA, answers: { ...answers, energy: 1 }, summary: "s", flag: "attention", flagReason: "Low energy", source: "form" });
+    const [alice] = await db.listClients(ids.coachA);
+    expect(alice.unreadFlaggedCheckIns).toBe(1);
+    expect(alice.awaitingFirstCheckIn).toBe(false);
+    const [bob] = await db.listClients(ids.coachB);
+    expect(bob.unreadFlaggedCheckIns).toBe(0);
+    expect(bob.awaitingFirstCheckIn).toBe(true);
+    await db.markCheckInsRead(ids.coachA, [flagged]);
+    expect((await db.listClients(ids.coachA))[0].unreadFlaggedCheckIns).toBe(0);
+  });
+
+  it("saves a program day with no focus (as Add training day leaves it)", async () => {
+    const saved = await db.saveProgram({ clientId: ids.clientA, title: "No focus", summary: "", coachNotes: "", status: "draft", days: [{ id: "d", day: "Day 1", focus: "", exercises: [{ id: "e", name: "Row", sets: 3, reps: "10", notes: "" }] }] });
+    expect(saved.days[0].focus).toBe("");
+  });
+
   it("counts AI requests per coach, separately for each coach", async () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(1);
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);

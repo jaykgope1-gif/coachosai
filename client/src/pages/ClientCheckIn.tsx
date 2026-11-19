@@ -1,49 +1,78 @@
-import { BrandMark } from "@/components/AppShell";
+import { LogoMark } from "@/components/Brand";
+import { ClientPageHeader } from "@/components/ClientPageHeader";
 import { LegalLinks } from "@/components/LegalLinks";
+import { ClientPageSkeleton } from "@/components/Skeletons";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-import { CheckCircle2, Loader2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CHECKIN_CONSENT_TEXT, CHECKIN_TEXT_MAX } from "@shared/const";
+import { CheckCircle2, Loader2, Minus, Plus, Send } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import { Link } from "wouter";
 
+/** A 1–5 answer as five big buttons (56px tall), with the ends of the scale spelled out. */
 function Scale({
   value,
   onChange,
   lowLabel,
   highLabel,
-  idPrefix,
+  labelledBy,
 }: {
   value: number;
   onChange: (next: number) => void;
   lowLabel: string;
   highLabel: string;
-  idPrefix: string;
+  labelledBy: string;
 }) {
   return (
-    <div>
+    <div role="group" aria-labelledby={labelledBy}>
       <div className="grid grid-cols-5 gap-2">
         {[1, 2, 3, 4, 5].map(score => (
           <button
             key={score}
-            id={`${idPrefix}-${score}`}
             type="button"
             onClick={() => onChange(score)}
             aria-pressed={value === score}
+            aria-label={`${score} out of 5${score === 1 ? `, ${lowLabel}` : score === 5 ? `, ${highLabel}` : ""}`}
             className={cn(
-              "tnum rounded-xl border py-3 text-sm font-semibold transition-colors",
+              "tnum h-14 rounded-xl border text-lg font-semibold transition-colors",
               value === score
                 ? "border-lime bg-lime text-lime-foreground"
-                : "border-border bg-white/4 text-soft hover:text-foreground"
+                : "border-white/15 bg-white/5 text-foreground active:bg-white/10"
             )}
           >
             {score}
           </button>
         ))}
       </div>
-      <div className="mt-1.5 flex justify-between text-[11px] text-soft">
-        <span>{lowLabel}</span>
-        <span>{highLabel}</span>
+      <div className="mt-2 flex justify-between text-sm text-soft" aria-hidden="true">
+        <span>1 · {lowLabel}</span>
+        <span>{highLabel} · 5</span>
       </div>
+    </div>
+  );
+}
+
+/** A free-text answer with the server's length limit and a counter once it gets close. */
+function TextAnswer({ id, label, placeholder, value, onChange }: { id: string; label: string; placeholder: string; value: string; onChange: (next: string) => void }) {
+  const left = CHECKIN_TEXT_MAX - value.length;
+  return (
+    <div className="card-surface p-4">
+      <label className="text-base font-semibold" htmlFor={id}>
+        {label}
+      </label>
+      <textarea
+        id={id}
+        rows={3}
+        maxLength={CHECKIN_TEXT_MAX}
+        className="field mt-3 resize-y text-base"
+        placeholder={placeholder}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        aria-describedby={`${id}-count`}
+      />
+      <p id={`${id}-count`} className={cn("mt-1.5 text-right text-sm", left <= 50 ? "text-warn" : "sr-only")} aria-live="polite">
+        {left <= 50 ? `${left} characters left` : `Up to ${CHECKIN_TEXT_MAX} characters`}
+      </p>
     </div>
   );
 }
@@ -59,8 +88,8 @@ function readDraft(key: string): Partial<Draft> {
       energy: Number.isInteger(value.energy) ? value.energy : undefined,
       sessionsCompleted: Number.isInteger(value.sessionsCompleted) ? value.sessionsCompleted : undefined,
       sleep: Number.isInteger(value.sleep) ? value.sleep : undefined,
-      pain: typeof value.pain === "string" ? value.pain : undefined,
-      helpRequest: typeof value.helpRequest === "string" ? value.helpRequest : undefined,
+      pain: typeof value.pain === "string" ? value.pain.slice(0, CHECKIN_TEXT_MAX) : undefined,
+      helpRequest: typeof value.helpRequest === "string" ? value.helpRequest.slice(0, CHECKIN_TEXT_MAX) : undefined,
     };
   } catch {
     return {};
@@ -87,6 +116,8 @@ export default function ClientCheckIn({ token }: { token: string }) {
   const [helpRequest, setHelpRequest] = useState(initial.helpRequest ?? "");
   const [website, setWebsite] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const energyLabel = useId();
+  const sleepLabel = useId();
 
   useEffect(() => {
     if (!submitted) writeDraft(draftKey, { energy, sessionsCompleted, sleep, pain, helpRequest });
@@ -96,26 +127,20 @@ export default function ClientCheckIn({ token }: { token: string }) {
     onSuccess: () => {
       writeDraft(draftKey, null);
       setSubmitted(true);
+      window.scrollTo({ top: 0 });
     },
   });
 
-  if (formQuery.isLoading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-lime" />
-      </div>
-    );
-  }
+  if (formQuery.isLoading) return <ClientPageSkeleton />;
 
   if (formQuery.error || !formQuery.data) {
     return (
       <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
         <div className="card-surface p-6 text-center">
-          <BrandMark compact />
-          <h1 className="mt-5 text-lg font-semibold">This link isn't active</h1>
-          <p className="mt-2 text-sm text-soft">
-            {formQuery.error?.message ??
-              "Ask your coach for a fresh check-in link and try again."}
+          <LogoMark className="mx-auto h-10 w-10" />
+          <h1 className="mt-5 text-xl font-semibold">This link isn't active</h1>
+          <p className="mt-2 text-base text-soft">
+            {formQuery.error?.message ?? "Ask your coach for a fresh check-in link and try again."}
           </p>
         </div>
       </div>
@@ -123,89 +148,76 @@ export default function ClientCheckIn({ token }: { token: string }) {
   }
 
   const { clientName, coachName, daysPerWeek } = formQuery.data;
+  const firstName = clientName.split(" ")[0];
+  const coachFirstName = coachName.split(" ")[0];
 
   if (submitted) {
     return (
-      <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
+      <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5 py-8">
         <div className="card-surface animate-rise p-6 text-center">
-          <CheckCircle2 className="mx-auto h-8 w-8 text-lime" />
-          <h1 className="mt-4 text-lg font-semibold">Thanks, {clientName.split(" ")[0]}</h1>
-          <p className="mt-2 text-sm text-soft">
-            Your check-in is with {coachName}. They will see it summarised with anything that
-            needs attention flagged, so nothing gets missed.
+          <CheckCircle2 className="mx-auto h-10 w-10 text-lime" aria-hidden="true" />
+          <h1 className="mt-4 text-2xl font-semibold">Thanks, {firstName}!</h1>
+          <p className="mt-2 text-base text-soft-light">
+            Your check-in is with {coachName}. Anything that needs attention is flagged for them, so nothing gets missed.
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              setSubmitted(false);
-              setPain("");
-              setHelpRequest("");
-              setEnergy(3);
-              setSleep(3);
-              setSessionsCompleted(0);
-            }}
-            className="mt-5 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-soft transition-colors hover:text-foreground"
-          >
-            Submit another check-in
-          </button>
-          <Link href={`/log/${token}`} className="mt-4 block text-sm font-semibold text-lime">
-            Log your weight and lifts →
+          <Link href={`/log/${token}`} className="mt-6 flex min-h-12 items-center justify-center rounded-xl bg-lime px-4 text-base font-semibold text-lime-foreground">
+            Log your weight and lifts
           </Link>
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            setSubmitted(false);
+            setPain("");
+            setHelpRequest("");
+            setEnergy(3);
+            setSleep(3);
+            setSessionsCompleted(0);
+          }}
+          className="tap mx-auto mt-4 text-sm font-semibold text-soft underline-offset-4 hover:underline"
+        >
+          Need to send another one? Start a new check-in
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-lg px-5 py-8">
-      <BrandMark compact />
+    <div className="mx-auto min-h-dvh w-full max-w-lg px-5 pt-6">
+      <ClientPageHeader coachName={coachName} context="weekly check-in" />
       <header className="mt-6">
-        <p className="label-caps">{coachName} · weekly check-in</p>
-        <h1 className="mt-2 text-2xl font-semibold">
-          Five quick questions, {clientName.split(" ")[0]}.
-        </h1>
-        <p className="mt-2 text-sm text-soft">
-          It takes about a minute. Your answers go straight to your coach. Your plan has {daysPerWeek}{" "}
+        <h1 className="text-2xl leading-snug font-semibold">Hi {firstName}, five quick questions.</h1>
+        <p className="mt-2 text-base text-soft-light">
+          About a minute. Your answers go straight to {coachFirstName}. Your plan has {daysPerWeek}{" "}
           {daysPerWeek === 1 ? "session" : "sessions"} a week.
         </p>
-        <Link href={`/log/${token}`} className="mt-3 inline-block text-sm font-semibold text-lime">
-          Log your weight and lifts instead →
-        </Link>
       </header>
 
       <form
-        className="mt-6 space-y-5"
+        id="check-in-form"
+        className="mt-6 space-y-4 pb-36"
         onSubmit={event => {
           event.preventDefault();
+          if (submit.isPending) return;
           submit.mutate({
             token,
             consent: true,
             website,
-            answers: {
-              energy,
-              sessionsCompleted,
-              sleep,
-              pain: pain.trim(),
-              helpRequest: helpRequest.trim(),
-            },
+            answers: { energy, sessionsCompleted, sleep, pain: pain.trim(), helpRequest: helpRequest.trim() },
           });
         }}
       >
         <div className="card-surface p-4">
-          <label className="text-sm font-semibold">How was your energy this week?</label>
+          <p id={energyLabel} className="text-base font-semibold">
+            How was your energy this week?
+          </p>
           <div className="mt-3">
-            <Scale
-              idPrefix="energy"
-              value={energy}
-              onChange={setEnergy}
-              lowLabel="Drained"
-              highLabel="Great"
-            />
+            <Scale labelledBy={energyLabel} value={energy} onChange={setEnergy} lowLabel="Drained" highLabel="Great" />
           </div>
         </div>
 
         <div className="card-surface p-4">
-          <label className="text-sm font-semibold" htmlFor="sessions">
+          <label className="text-base font-semibold" htmlFor="sessions">
             How many sessions did you complete?
           </label>
           <div className="mt-3 flex items-center gap-3">
@@ -213,90 +225,47 @@ export default function ClientCheckIn({ token }: { token: string }) {
               type="button"
               aria-label="One fewer session"
               onClick={() => setSessionsCompleted(value => Math.max(0, value - 1))}
-              className="h-11 w-11 rounded-xl border border-border text-lg font-semibold text-soft transition-colors hover:text-foreground"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-foreground active:bg-white/10"
             >
-              −
+              <Minus className="h-5 w-5" aria-hidden="true" />
             </button>
             <input
               id="sessions"
               type="number"
+              inputMode="numeric"
               min={0}
               max={30}
-              className="field tnum text-center text-lg font-semibold"
+              className="field tnum h-14 text-center text-2xl font-semibold"
               value={sessionsCompleted}
-              onChange={event =>
-                setSessionsCompleted(
-                  Math.max(0, Math.min(30, Number(event.target.value) || 0))
-                )
-              }
+              onChange={event => setSessionsCompleted(Math.max(0, Math.min(30, Number(event.target.value) || 0)))}
+              aria-describedby="sessions-plan"
             />
             <button
               type="button"
               aria-label="One more session"
               onClick={() => setSessionsCompleted(value => Math.min(30, value + 1))}
-              className="h-11 w-11 rounded-xl border border-border text-lg font-semibold text-soft transition-colors hover:text-foreground"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/5 text-foreground active:bg-white/10"
             >
-              +
+              <Plus className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
+          <p id="sessions-plan" className="mt-2 text-sm text-soft">
+            Your plan: {daysPerWeek} a week
+          </p>
         </div>
 
         <div className="card-surface p-4">
-          <label className="text-sm font-semibold">How well did you sleep?</label>
+          <p id={sleepLabel} className="text-base font-semibold">
+            How well did you sleep?
+          </p>
           <div className="mt-3">
-            <Scale
-              idPrefix="sleep"
-              value={sleep}
-              onChange={setSleep}
-              lowLabel="Poorly"
-              highLabel="Excellent"
-            />
+            <Scale labelledBy={sleepLabel} value={sleep} onChange={setSleep} lowLabel="Poorly" highLabel="Excellent" />
           </div>
         </div>
 
-        <div className="card-surface p-4">
-          <label className="text-sm font-semibold" htmlFor="pain">
-            Any pain, niggles or injuries?
-          </label>
-          <textarea
-            id="pain"
-            rows={3}
-            className="field mt-3 resize-y"
-            placeholder="“None” is a fine answer."
-            value={pain}
-            onChange={event => setPain(event.target.value)}
-          />
-        </div>
+        <TextAnswer id="pain" label="Any pain, niggles or injuries?" placeholder="“None” is a fine answer." value={pain} onChange={setPain} />
+        <TextAnswer id="help" label="What's one thing you want help with next week?" placeholder="One line is plenty." value={helpRequest} onChange={setHelpRequest} />
 
-        <div className="card-surface p-4">
-          <label className="text-sm font-semibold" htmlFor="help">
-            What's one thing you want help with next week?
-          </label>
-          <textarea
-            id="help"
-            rows={3}
-            className="field mt-3 resize-y"
-            placeholder="One line is plenty."
-            value={helpRequest}
-            onChange={event => setHelpRequest(event.target.value)}
-          />
-        </div>
-
-        {submit.error && (
-          <p className="rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
-            {submit.error.message}
-            <span className="mt-1 block text-xs text-soft">Your answers are saved on this phone. Tap send again in a minute.</span>
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={submit.isPending}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-lime px-4 py-3.5 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
-        >
-          {submit.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-          {submit.isPending ? "Sending to your coach…" : "Send my check-in"}
-        </button>
         <label className="sr-only" htmlFor="website">
           Leave this field blank
         </label>
@@ -309,12 +278,39 @@ export default function ClientCheckIn({ token }: { token: string }) {
           className="absolute -left-[9999px] h-px w-px opacity-0"
           aria-hidden="true"
         />
-        <p className="-mt-3 text-center text-[11px] text-soft">Your coach will see these answers. This is a beta product.</p>
-        <p className="pb-6 text-center text-[11px] text-soft">
-          CoachOS AI (Beta) · your coach reads a short AI summary of this, never a robot reply.
-        </p>
-        <LegalLinks className="pb-6" />
+
+        <footer className="space-y-3 pt-4 text-center text-sm text-soft">
+          <Link href={`/log/${token}`} className="tap inline-flex items-center font-semibold text-lime">
+            Log your weight and lifts instead →
+          </Link>
+          <p className="flex items-center justify-center gap-2">
+            <LogoMark className="h-5 w-5" /> CoachOS AI (Beta) · {coachFirstName} reads a short summary of your answers.
+          </p>
+          <LegalLinks />
+        </footer>
       </form>
+
+      {/* Always-visible send bar, clear of the iPhone home indicator. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-[#0B1020]/95 backdrop-blur">
+        <div className="mx-auto w-full max-w-lg px-5 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          {submit.error && (
+            <p role="alert" className="mb-2 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">
+              {submit.error.message}
+              <span className="mt-0.5 block text-soft-light">Your answers are saved on this phone. Tap send again in a minute.</span>
+            </p>
+          )}
+          <button
+            type="submit"
+            form="check-in-form"
+            disabled={submit.isPending}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-lime px-4 text-base font-semibold text-lime-foreground transition-opacity disabled:opacity-70"
+          >
+            {submit.isPending ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Send className="h-5 w-5" aria-hidden="true" />}
+            {submit.isPending ? "Sending to your coach…" : `Send to ${coachFirstName}`}
+          </button>
+          <p className="mt-1.5 text-center text-xs text-soft">{CHECKIN_CONSENT_TEXT}</p>
+        </div>
+      </div>
     </div>
   );
 }
