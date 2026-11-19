@@ -197,4 +197,11 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     const assigned = (await db.listProgramsForClient(ids.coachB, ids.clientB)).filter(p => p.status === "assigned");
     expect(assigned).toHaveLength(1);
   });
+
+  it("admin coach list shows how many clients each coach has", async () => {
+    const list = await db.listCoachesForAdmin();
+    expect(list.find(c => c.id === ids.coachA)?.clientCount).toBe(1);
+    expect(list.find(c => c.id === ids.coachB)?.clientCount).toBe(1);
+    expect(list.every(c => !("passwordHash" in c))).toBe(true);
+  });
 });

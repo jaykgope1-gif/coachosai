@@ -1,5 +1,15 @@
 import { ListSkeleton } from "@/components/Skeletons";
-import { relativeDays } from "@/lib/format";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { relativeDays, shortDate } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { Copy, KeyRound, UsersRound } from "lucide-react";
 import { useState } from "react";
@@ -12,6 +22,7 @@ import { toast } from "sonner";
 export default function AdminCoaches() {
   const coaches = trpc.admin.coaches.list.useQuery();
   const [issued, setIssued] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [deleting, setDeleting] = useState<DeletingCoach | null>(null);
   const reset = trpc.admin.coaches.resetPassword.useMutation({
     onError: error => toast.error(error.message),
   });
@@ -39,7 +50,7 @@ export default function AdminCoaches() {
       <header className="animate-rise">
         <div className="pulse-rule mb-4" />
         <h1 className="text-2xl font-semibold sm:text-[28px]">Coaches</h1>
-        <p className="mt-2 text-sm text-soft">Founder only. Reset a coach's password when they're locked out; no email is sent.</p>
+        <p className="mt-2 text-sm text-soft">Founder only. Reset a coach's password when they're locked out (no email is sent), or delete test accounts.</p>
       </header>
 
       {issued && (
@@ -86,19 +97,30 @@ export default function AdminCoaches() {
                   <div className="truncate text-sm font-medium">
                     {coach.name} {coach.isAdmin && <span className="ml-1 text-xs font-semibold text-lime">admin</span>}
                   </div>
-                  <div className="truncate text-xs text-soft">
-                    {coach.email} · last signed in {relativeDays(new Date(coach.lastSignedIn).toISOString()).toLowerCase()}
+                  <div className="truncate text-xs text-soft">{coach.email}</div>
+                  <div className="text-xs text-soft">
+                    {coach.clientCount} {coach.clientCount === 1 ? "client" : "clients"} · joined {shortDate(new Date(coach.createdAt).toISOString())} · last signed in{" "}
+                    {relativeDays(new Date(coach.lastSignedIn).toISOString()).toLowerCase()}
                   </div>
                 </div>
                 {!coach.isAdmin && (
-                  <button
-                    type="button"
-                    disabled={reset.isPending}
-                    onClick={() => resetFor(coach)}
-                    className="rounded-xl border border-border px-3 py-1.5 text-xs font-semibold text-soft hover:text-foreground disabled:opacity-50"
-                  >
-                    Reset password
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={reset.isPending}
+                      onClick={() => resetFor(coach)}
+                      className="tap rounded-xl border border-border px-3 py-1.5 text-sm font-semibold text-soft hover:text-foreground disabled:opacity-50"
+                    >
+                      Reset password
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleting({ id: coach.id, name: coach.name, email: coach.email, clientCount: coach.clientCount })}
+                      className="tap rounded-xl border border-danger/50 px-3 py-1.5 text-sm font-semibold text-danger hover:bg-danger/10"
+                    >
+                      Delete account…
+                    </button>
+                  </div>
                 )}
               </li>
             ))}
@@ -106,8 +128,62 @@ export default function AdminCoaches() {
         )}
       </section>
 
+      {deleting && <DeleteCoachDialog coach={deleting} onClose={() => setDeleting(null)} />}
+
       <ConnectionCheck />
     </div>
+  );
+}
+
+type DeletingCoach = { id: number; name: string; email: string; clientCount: number };
+
+/** Permanently deletes another coach's account and all their data, confirmed by typing their email. */
+function DeleteCoachDialog({ coach, onClose }: { coach: DeletingCoach; onClose: () => void }) {
+  const utils = trpc.useUtils();
+  const [typed, setTyped] = useState("");
+  const remove = trpc.admin.coaches.delete.useMutation({
+    onSuccess: async result => {
+      toast.success(`${coach.name}'s account and ${result.clients} ${result.clients === 1 ? "client" : "clients"} were permanently deleted.`);
+      await utils.admin.coaches.list.invalidate();
+      onClose();
+    },
+    onError: error => toast.error(error.message),
+  });
+  const matches = typed.trim().toLowerCase() === coach.email.toLowerCase();
+  return (
+    <AlertDialog open onOpenChange={open => !open && !remove.isPending && onClose()}>
+      <AlertDialogContent className="border-border bg-card text-foreground">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Delete {coach.name}'s account?</AlertDialogTitle>
+          <AlertDialogDescription className="text-soft">
+            This permanently deletes the coach account {coach.email} and everything in it: {coach.clientCount}{" "}
+            {coach.clientCount === 1 ? "client" : "clients"} with their check-ins, programs, notes, training logs and photos. Their
+            clients' links stop working at once. It can't be undone (backups keep a copy for up to 7 days).
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <label className="block">
+          <span className="text-sm text-soft">
+            Type <strong className="font-semibold text-foreground select-all">{coach.email}</strong> to confirm
+          </span>
+          <input className="field mt-1.5" autoComplete="off" spellCheck={false} value={typed} onChange={event => setTyped(event.target.value)} />
+        </label>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={remove.isPending} className="tap border-border bg-transparent text-foreground hover:bg-white/5">
+            Cancel
+          </AlertDialogCancel>
+          <AlertDialogAction
+            disabled={!matches || remove.isPending}
+            onClick={event => {
+              event.preventDefault();
+              remove.mutate({ coachId: coach.id, confirmEmail: typed });
+            }}
+            className="tap bg-danger text-lime-foreground hover:bg-danger/90 disabled:opacity-50"
+          >
+            {remove.isPending ? "Deleting…" : "Permanently delete"}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 
