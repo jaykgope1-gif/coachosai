@@ -78,6 +78,13 @@
       "when": 1793909798702,
       "tag": "0010_revoked_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1795104006983,
+      "tag": "0011_client_whatsapp_number",
+      "breakpoints": true
     }
   ]
 }
