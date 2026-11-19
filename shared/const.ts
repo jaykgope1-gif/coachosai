@@ -30,3 +30,6 @@ export const BETA_DATA_NOTICE =
 export const CHECKIN_TEXT_MAX = 500;
 export const CHECKIN_CONSENT_TEXT = "Your coach will see these answers.";
 export const APP_VERSION = "1.0.0-beta";
+
+/** Daily AI allowance per coach (see server/aiBudget.ts). */
+export const AI_REQUESTS_PER_COACH_PER_DAY = { program: 12, summary: 60 } as const;

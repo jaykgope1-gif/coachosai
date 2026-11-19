@@ -958,6 +958,11 @@ export const appRouter = router({
       }),
   }),
 
+  stats: router({
+    /** "Your week with CoachOS" on the dashboard: the last 7 days, real clients only. */
+    weekly: protectedProcedure.query(({ ctx }) => db.weeklyValue(ctx.coach.id)),
+  }),
+
   publicPrograms: router({
     get: publicProcedure
       .input(z.object({ token: z.string().min(16).max(64) }))

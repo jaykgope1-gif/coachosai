@@ -1,3 +1,4 @@
+import { AI_REQUESTS_PER_COACH_PER_DAY } from "@shared/const";
 import * as db from "./db";
 
 /**
@@ -11,7 +12,7 @@ import * as db from "./db";
  *   from the AI usage totals (retries included). The real money backstop is
  *   still the spend cap set at Google.
  */
-export const AI_REQUESTS_PER_COACH_PER_DAY = { program: 12, summary: 60 } as const;
+export { AI_REQUESTS_PER_COACH_PER_DAY };
 const DEFAULT_GLOBAL_CALLS_PER_DAY = 600;
 
 export type AiKind = keyof typeof AI_REQUESTS_PER_COACH_PER_DAY;

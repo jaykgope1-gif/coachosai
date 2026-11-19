@@ -159,4 +159,24 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.addCoachAiRequest(ids.coachB, "program")).toBe(2);
     expect(await db.addCoachAiRequest(ids.coachA, "program")).toBe(1);
   });
+
+  it("weekly value counts only the coach's own clients and activity", async () => {
+    // Coach A, from the tests above: 2 check-ins (1 flagged), 2 programs (1 assigned), 2 log entries, 1 AI draft.
+    expect(await db.weeklyValue(ids.coachA)).toMatchObject({
+      checkIns: 2,
+      summarised: 2,
+      flagged: 1,
+      programsSaved: 2,
+      programsAssigned: 1,
+      logEntries: 2,
+      activeClients: 1,
+      realClients: 1,
+      aiProgramDrafts: 1,
+    });
+    // Coach B has a client but no activity, and 2 AI drafts of their own.
+    expect(await db.weeklyValue(ids.coachB)).toMatchObject({ checkIns: 0, programsSaved: 0, logEntries: 0, activeClients: 0, realClients: 1, aiProgramDrafts: 2 });
+    // Nothing from more than a week ago.
+    const later = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000);
+    expect(await db.weeklyValue(ids.coachA, later)).toMatchObject({ checkIns: 0, programsSaved: 0, logEntries: 0, activeClients: 0 });
+  });
 });

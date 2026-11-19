@@ -41,6 +41,8 @@ import type {
   SavedProgram,
 } from "@shared/coach";
 import { isSummaryPending } from "@shared/coach";
+import { EMPTY_WEEK, type WeeklyValue } from "@shared/weeklyValue";
+import { AI_REQUESTS_PER_COACH_PER_DAY } from "@shared/const";
 import { sameAnswers } from "./checkInRules";
 import { dropOffSignals } from "./dropOff";
 import {
@@ -1271,4 +1273,62 @@ export async function countClients(coachId: number): Promise<number> {
     .from(clients)
     .where(eq(clients.coachId, coachId));
   return Number(rows[0]?.value ?? 0);
+}
+
+/* --------------------------------------------------------------- weekly value */
+
+const WEEK_MS = 7 * DAY_MS;
+
+/**
+ * What CoachOS did for this coach in the last 7 days, from their real clients
+ * only (sample clients never count). Everything is scoped to the coach.
+ */
+export async function weeklyValue(coachId: number, now = new Date()): Promise<WeeklyValue> {
+  const db = await requireDb();
+  const realClients = await db
+    .select({ id: clients.id })
+    .from(clients)
+    .where(and(eq(clients.coachId, coachId), eq(clients.isSample, false)));
+  const ids = realClients.map(row => row.id);
+  const since = new Date(now.getTime() - WEEK_MS);
+  const sinceDay = shiftIsoDays(todayIso(now), -6);
+
+  // Requests over the daily allowance were refused, so they didn't produce a draft.
+  const aiRows = await db
+    .select({ value: sql<number>`coalesce(sum(least(${aiCoachUsage.requests}, ${AI_REQUESTS_PER_COACH_PER_DAY.program})), 0)` })
+    .from(aiCoachUsage)
+    .where(and(eq(aiCoachUsage.coachId, coachId), eq(aiCoachUsage.kind, "program"), gte(aiCoachUsage.day, sinceDay)));
+  if (ids.length === 0) return { ...EMPTY_WEEK, aiProgramDrafts: Number(aiRows[0]?.value ?? 0) };
+
+  const [checkInRows, programRows, weightRows, liftRows] = await Promise.all([
+    db
+      .select({ clientId: checkIns.clientId, flag: checkIns.flag, summary: checkIns.summary })
+      .from(checkIns)
+      .where(and(inArray(checkIns.clientId, ids), gte(checkIns.submittedAt, since))),
+    db
+      .select({ status: programs.status })
+      .from(programs)
+      .where(and(inArray(programs.clientId, ids), gte(programs.createdAt, since))),
+    db
+      .select({ clientId: bodyweightLogs.clientId })
+      .from(bodyweightLogs)
+      .where(and(inArray(bodyweightLogs.clientId, ids), gte(bodyweightLogs.createdAt, since))),
+    db
+      .select({ clientId: liftLogs.clientId })
+      .from(liftLogs)
+      .where(and(inArray(liftLogs.clientId, ids), gte(liftLogs.createdAt, since))),
+  ]);
+
+  const active = new Set([...checkInRows, ...weightRows, ...liftRows].map(row => row.clientId));
+  return {
+    checkIns: checkInRows.length,
+    summarised: checkInRows.filter(row => !isSummaryPending(row.summary)).length,
+    flagged: checkInRows.filter(row => row.flag === "attention").length,
+    aiProgramDrafts: Number(aiRows[0]?.value ?? 0),
+    programsSaved: programRows.length,
+    programsAssigned: programRows.filter(row => row.status === "assigned").length,
+    logEntries: weightRows.length + liftRows.length,
+    activeClients: active.size,
+    realClients: ids.length,
+  };
 }
