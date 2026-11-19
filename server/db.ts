@@ -29,6 +29,7 @@ import {
 } from "../drizzle/schema";
 import type {
   BodyweightLog,
+  ClientProgress,
   LiftLog,
   CheckInAnswers,
   CheckInFlag,
@@ -45,6 +46,7 @@ import { EMPTY_WEEK, type WeeklyValue } from "@shared/weeklyValue";
 import { AI_REQUESTS_PER_COACH_PER_DAY } from "@shared/const";
 import { sameAnswers } from "./checkInRules";
 import { dropOffSignals } from "./dropOff";
+import { buildClientProgress, checkInStreakWeeks } from "./clientProgress";
 import {
   buildProgressFromLogs,
   isWithinEditWindow,
@@ -1331,4 +1333,57 @@ export async function weeklyValue(coachId: number, now = new Date()): Promise<We
     activeClients: active.size,
     realClients: ids.length,
   };
+}
+
+/* ------------------------------------------------------------ client progress */
+
+/** Calendar days (server time zone) of a client's check-ins, newest first. */
+async function checkInDays(clientId: number): Promise<string[]> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ submittedAt: checkIns.submittedAt })
+    .from(checkIns)
+    .where(eq(checkIns.clientId, clientId))
+    .orderBy(desc(checkIns.submittedAt))
+    .limit(260);
+  return rows.map(row => todayIso(new Date(row.submittedAt)));
+}
+
+/** Weeks in a row this client has checked in (for the check-in thank-you page). */
+export async function checkInStreak(clientId: number): Promise<number> {
+  return checkInStreakWeeks(await checkInDays(clientId));
+}
+
+/** A client's own progress for their private pages: streak, bests, bodyweight, training days. */
+export async function getClientProgress(clientId: number): Promise<ClientProgress> {
+  const db = await requireDb();
+  const [days, lifts, first, latest] = await Promise.all([
+    checkInDays(clientId),
+    db
+      .select({ exercise: liftLogs.exercise, weightKg: liftLogs.weightKg, reps: liftLogs.reps, loggedOn: liftLogs.loggedOn })
+      .from(liftLogs)
+      .where(eq(liftLogs.clientId, clientId))
+      .orderBy(desc(liftLogs.loggedOn))
+      .limit(3000),
+    db
+      .select({ loggedOn: bodyweightLogs.loggedOn, weightKg: bodyweightLogs.weightKg })
+      .from(bodyweightLogs)
+      .where(eq(bodyweightLogs.clientId, clientId))
+      .orderBy(bodyweightLogs.loggedOn)
+      .limit(1),
+    db
+      .select({ loggedOn: bodyweightLogs.loggedOn, weightKg: bodyweightLogs.weightKg })
+      .from(bodyweightLogs)
+      .where(eq(bodyweightLogs.clientId, clientId))
+      .orderBy(desc(bodyweightLogs.loggedOn))
+      .limit(1),
+  ]);
+  const weight = (row: { loggedOn: string; weightKg: unknown } | undefined) =>
+    row ? { loggedOn: row.loggedOn, weightKg: Number(row.weightKg) } : null;
+  return buildClientProgress({
+    checkInDays: days,
+    lifts: lifts.map(lift => ({ ...lift, weightKg: Number(lift.weightKg) })),
+    firstWeight: weight(first[0]),
+    latestWeight: weight(latest[0]),
+  });
 }

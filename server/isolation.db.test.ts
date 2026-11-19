@@ -179,4 +179,15 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     const later = new Date(Date.now() + 8 * 24 * 60 * 60 * 1000);
     expect(await db.weeklyValue(ids.coachA, later)).toMatchObject({ checkIns: 0, programsSaved: 0, logEntries: 0, activeClients: 0 });
   });
+
+  it("builds a client's own progress from their rows only", async () => {
+    const progress = await db.getClientProgress(ids.clientA);
+    expect(progress.checkInStreakWeeks).toBe(1);
+    expect(progress.checkInsTotal).toBe(2);
+    expect(progress.personalBests).toEqual([{ exercise: "Squat", weightKg: 100, reps: 5, loggedOn: today() }]);
+    expect(progress.bodyweight).toEqual({ latestKg: 70, changeKg: null, sinceDay: null });
+    expect(progress.trainingDaysLast30).toBe(1);
+    expect(await db.getClientProgress(ids.clientB)).toEqual({ checkInStreakWeeks: 0, checkInsTotal: 0, trainingDaysLast30: 0, personalBests: [], bodyweight: null });
+    expect(await db.checkInStreak(ids.clientA)).toBe(1);
+  });
 });

@@ -7,6 +7,7 @@ vi.mock("./db", async importOriginal => ({
   getClientByToken: vi.fn(),
   getCoachName: vi.fn(),
   listClientLogs: vi.fn(),
+  getClientProgress: vi.fn(async () => ({ checkInStreakWeeks: 0, checkInsTotal: 0, trainingDaysLast30: 0, personalBests: [], bodyweight: null })),
   getAssignedProgramExercises: vi.fn(),
   countClientEntriesToday: vi.fn(),
   upsertBodyweight: vi.fn(),
@@ -53,7 +54,10 @@ describe("client logging link", () => {
     expect(view.firstName).toBe("Sam");
     expect(view.coachName).toBe("Coach Alex");
     expect(view.suggestions).toEqual(["Back squat", "Bench press"]);
-    expect(Object.keys(view).sort()).toEqual(["bodyweights", "coachName", "firstName", "lifts", "photos", "suggestions", "today"]);
+    expect(Object.keys(view).sort()).toEqual(["bodyweights", "coachName", "firstName", "lifts", "photos", "progress", "suggestions", "today"]);
+    // The client's own progress only: no coach notes, check-in answers or other clients.
+    expect(Object.keys(view.progress).sort()).toEqual(["bodyweight", "checkInStreakWeeks", "checkInsTotal", "personalBests", "trainingDaysLast30"]);
+    expect(db.getClientProgress).toHaveBeenCalledWith(5);
     // Only a count about photos, never the photos themselves.
     expect(Object.keys(view.photos).sort()).toEqual(["count", "enabled", "max"]);
     expect(db.listClientLogs).toHaveBeenCalledWith(5, expect.any(String));

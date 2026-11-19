@@ -111,7 +111,7 @@ describe("client check-in text limit", () => {
     });
 
   it("accepts an answer exactly at the limit the form enforces", async () => {
-    await expect(submit("a".repeat(CHECKIN_TEXT_MAX))).resolves.toEqual({ saved: true });
+    await expect(submit("a".repeat(CHECKIN_TEXT_MAX))).resolves.toMatchObject({ saved: true });
   });
   it("refuses one character more", async () => {
     await expect(submit("a".repeat(CHECKIN_TEXT_MAX + 1))).rejects.toMatchObject({ code: "BAD_REQUEST" });

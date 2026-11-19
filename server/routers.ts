@@ -837,7 +837,7 @@ export const appRouter = router({
         const answers = input.answers as CheckInAnswers;
         // A double tap, refresh or retried send of the same answers isn't a new check-in.
         if (await db.findRecentDuplicateCheckIn(client.id, answers, DUPLICATE_WINDOW_MS)) {
-          return { saved: true } as const;
+          return { saved: true, streakWeeks: await db.checkInStreak(client.id).catch(() => 0) } as const;
         }
         // Save the client's answers first, so an AI outage can never lose a
         // submission. It stays "summary pending" (and flagged) until the
@@ -854,7 +854,8 @@ export const appRouter = router({
         // The client gets their answer now; the summary (counted towards the
         // client's coach) is written in the background.
         void summarizeSavedCheckIn(checkInId, client, answers);
-        return { saved: true } as const;
+        // For the thank-you screen ("That's 4 weeks in a row"); never worth failing a saved check-in over.
+        return { saved: true, streakWeeks: await db.checkInStreak(client.id).catch(() => 0) } as const;
       }),
   }),
 
@@ -867,11 +868,12 @@ export const appRouter = router({
     view: publicProcedure.input(tokenInput).query(async ({ ctx, input }) => {
       limited("publicLogRead", ctx.req, input.token);
       const client = await clientForLogLink(ctx, input.token);
-      const [logs, programExercises, coachName, photoCount] = await Promise.all([
+      const [logs, programExercises, coachName, photoCount, progress] = await Promise.all([
         db.listClientLogs(client.id, shiftIsoDays(todayIso(), -CLIENT_HISTORY_DAYS)),
         db.getAssignedProgramExercises(client.id),
         db.getCoachName(client.coachId),
         photosEnabled() ? db.countActivePhotos(client.id) : Promise.resolve(0),
+        db.getClientProgress(client.id),
       ]);
       const suggestions = uniqueExercises([
         client.focusLift,
@@ -885,6 +887,8 @@ export const appRouter = router({
         suggestions,
         bodyweights: logs.bodyweights,
         lifts: logs.lifts,
+        /** Their own streak, bests and bodyweight trend: something to be proud of. */
+        progress,
         /** Clients only ever see how many photos they've sent, never the photos. */
         photos: { enabled: photosEnabled(), count: photoCount, max: MAX_PHOTOS_PER_CLIENT },
       };
