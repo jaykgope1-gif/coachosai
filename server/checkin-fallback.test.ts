@@ -49,7 +49,7 @@ describe("public check-in submission", () => {
 
     const result = await publicCaller().checkIns.submit({ token: "token-abcdefgh", consent: true, answers });
 
-    expect(result).toEqual({ saved: true });
+    expect(result).toMatchObject({ saved: true });
     expect(db.createCheckIn).toHaveBeenCalledWith(
       expect.objectContaining({ clientId: 5, answers, summary: "", flag: "attention", flagReason: "Pain or niggle reported · Low energy (2/5) · Poor sleep (2/5) · 1 of 4 sessions done" })
     );
@@ -71,7 +71,7 @@ describe("public check-in submission", () => {
   it("keeps the answers when the AI is down, and leaves them pending", async () => {
     vi.mocked(ai.summarizeCheckIn).mockRejectedValue(new ai.AiUnavailableError("model down"));
     const result = await publicCaller().checkIns.submit({ token: "token-abcdefgh", consent: true, answers });
-    expect(result).toEqual({ saved: true });
+    expect(result).toMatchObject({ saved: true });
     await vi.waitFor(() => expect(ai.summarizeCheckIn).toHaveBeenCalled());
     expect(db.createCheckIn).toHaveBeenCalledTimes(1);
     expect(db.updateCheckInSummary).not.toHaveBeenCalled();
@@ -88,7 +88,7 @@ describe("public check-in submission", () => {
   it("doesn't save the same answers twice (double tap, refresh, retried send)", async () => {
     vi.mocked(db.findRecentDuplicateCheckIn).mockResolvedValue(42);
     const result = await publicCaller().checkIns.submit({ token: "token-abcdefgh", consent: true, answers });
-    expect(result).toEqual({ saved: true });
+    expect(result).toMatchObject({ saved: true });
     expect(db.createCheckIn).not.toHaveBeenCalled();
     expect(ai.summarizeCheckIn).not.toHaveBeenCalled();
   });

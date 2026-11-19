@@ -119,6 +119,18 @@ export type LiftLog = {
 export type DropOffKey = "quiet" | "never_started" | "energy_down" | "sleep_down" | "sessions_slipping" | "pain_repeat";
 export type DropOffSignal = { key: DropOffKey; label: string };
 
+/** A client's own progress, shown on their private pages (see server/clientProgress.ts). */
+export type ClientProgress = {
+  /** Weeks in a row with a check-in, up to this week (or last week, if this week's is still to come). */
+  checkInStreakWeeks: number;
+  checkInsTotal: number;
+  /** Days with at least one lift logged in the last 30 days. */
+  trainingDaysLast30: number;
+  /** Heaviest weight per exercise, most recently set first (at most 5). */
+  personalBests: { exercise: string; weightKg: number; reps: number; loggedOn: string }[];
+  bodyweight: { latestKg: number; changeKg: number | null; sinceDay: string | null } | null;
+};
+
 export type ClientSummary = {
   id: number;
   name: string;
