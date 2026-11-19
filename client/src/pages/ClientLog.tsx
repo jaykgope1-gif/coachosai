@@ -1,4 +1,6 @@
-import { BrandMark } from "@/components/Brand";
+import { LogoMark } from "@/components/Brand";
+import { ClientPageHeader } from "@/components/ClientPageHeader";
+import { ClientPageSkeleton } from "@/components/Skeletons";
 import { LegalLinks } from "@/components/LegalLinks";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { shortDate } from "@/lib/format";
@@ -83,21 +85,15 @@ export default function ClientLog({ token }: { token: string }) {
     onError,
   });
 
-  if (view.isLoading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <Loader2 className="h-6 w-6 animate-spin text-lime" />
-      </div>
-    );
-  }
+  if (view.isLoading) return <ClientPageSkeleton />;
 
   if (view.error || !view.data) {
     return (
       <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
         <div className="card-surface p-6 text-center">
-          <BrandMark compact />
-          <h1 className="mt-5 text-lg font-semibold">This link isn't active</h1>
-          <p className="mt-2 text-sm text-soft">
+          <LogoMark className="mx-auto h-10 w-10" />
+          <h1 className="mt-5 text-xl font-semibold">This link isn't active</h1>
+          <p className="mt-2 text-base text-soft">
             {view.error?.message ?? "Ask your coach for a fresh link and try again."}
           </p>
         </div>
@@ -149,12 +145,11 @@ export default function ClientLog({ token }: { token: string }) {
   };
 
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-lg px-5 py-8">
-      <BrandMark compact />
+    <div className="mx-auto min-h-dvh w-full max-w-lg px-5 pt-6 pb-8">
+      <ClientPageHeader coachName={coachName} context="training log" />
       <header className="mt-6">
-        <p className="label-caps">{coachName} · training log</p>
-        <h1 className="mt-2 text-2xl font-semibold">Log your training, {firstName}.</h1>
-        <p className="mt-2 text-sm text-soft">
+        <h1 className="text-2xl font-semibold">Log your training, {firstName}.</h1>
+        <p className="mt-2 text-base text-soft-light">
           Your coach sees these entries. You can fix an entry for 24 hours after saving it.
         </p>
       </header>
@@ -168,7 +163,7 @@ export default function ClientLog({ token }: { token: string }) {
       >
         <div className="flex items-center gap-2">
           <Scale className="h-4 w-4 text-lime" />
-          <label className="text-sm font-semibold" htmlFor="bodyweight">
+          <label className="text-base font-semibold" htmlFor="bodyweight">
             {weightDate && weightDate !== today ? `Bodyweight for ${shortDate(weightDate)}` : "Today's bodyweight"}
           </label>
         </div>
@@ -189,9 +184,9 @@ export default function ClientLog({ token }: { token: string }) {
           <button
             type="submit"
             disabled={busy || !weight.trim()}
-            className="rounded-xl bg-lime px-4 text-sm font-semibold text-lime-foreground disabled:opacity-50"
+            className="min-h-12 rounded-xl bg-lime px-5 text-base font-semibold text-lime-foreground disabled:opacity-60"
           >
-            Save
+            {logBodyweight.isPending ? "Saving…" : "Save"}
           </button>
         </div>
         <p className="mt-2 text-xs text-soft">One entry per day: saving again the same day replaces it.</p>
@@ -200,7 +195,7 @@ export default function ClientLog({ token }: { token: string }) {
       <form className="card-surface mt-4 p-4" onSubmit={submitLift}>
         <div className="flex items-center gap-2">
           <Dumbbell className="h-4 w-4 text-lime" />
-          <h2 className="text-sm font-semibold">{editingLiftId ? "Fix this lift" : "Log a lift"}</h2>
+          <h2 className="text-base font-semibold">{editingLiftId ? "Fix this lift" : "Log a lift"}</h2>
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="col-span-2">
@@ -251,7 +246,7 @@ export default function ClientLog({ token }: { token: string }) {
                 setEditingLiftId(null);
                 setLift(emptyLift(today));
               }}
-              className="rounded-xl border border-border px-4 py-3 text-sm font-semibold text-soft"
+              className="min-h-12 rounded-xl border border-border px-4 py-3 text-base font-semibold text-soft"
             >
               Cancel
             </button>
@@ -259,7 +254,7 @@ export default function ClientLog({ token }: { token: string }) {
           <button
             type="submit"
             disabled={busy}
-            className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-lime px-4 py-3 text-sm font-semibold text-lime-foreground disabled:opacity-60"
+            className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-lime px-4 py-3 text-base font-semibold text-lime-foreground disabled:opacity-60"
           >
             {(logLift.isPending || updateLift.isPending) && <Loader2 className="h-4 w-4 animate-spin" />}
             {editingLiftId ? "Save changes" : "Save lift"}
@@ -278,7 +273,7 @@ export default function ClientLog({ token }: { token: string }) {
       )}
 
       <section className="card-surface mt-4 overflow-hidden">
-        <h2 className="px-4 pt-4 pb-3 text-sm font-semibold">Your last 30 days</h2>
+        <h2 className="px-4 pt-4 pb-3 text-base font-semibold">Your last 30 days</h2>
         {history.length === 0 ? (
           <p className="border-t border-border px-4 py-5 text-sm text-soft">Nothing logged yet. Your entries will show here.</p>
         ) : (
@@ -298,7 +293,7 @@ export default function ClientLog({ token }: { token: string }) {
                 </div>
                 {item.entry.editable && (
                   <div className="flex shrink-0 gap-1">
-                    <button type="button" aria-label="Edit entry" disabled={busy} onClick={() => startEdit(item)} className="rounded-lg p-2 text-soft hover:text-foreground disabled:opacity-50">
+                    <button type="button" aria-label="Edit entry" disabled={busy} onClick={() => startEdit(item)} className="tap flex items-center justify-center rounded-lg p-2 text-soft hover:text-foreground disabled:opacity-50">
                       <Pencil className="h-4 w-4" />
                     </button>
                     <button
@@ -306,7 +301,7 @@ export default function ClientLog({ token }: { token: string }) {
                       aria-label="Delete entry"
                       disabled={busy}
                       onClick={() => window.confirm("Delete this entry?") && deleteEntry.mutate({ token, kind: item.kind, id: item.entry.id })}
-                      className="rounded-lg p-2 text-soft hover:text-danger disabled:opacity-50"
+                      className="tap flex items-center justify-center rounded-lg p-2 text-soft hover:text-danger disabled:opacity-50"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -318,12 +313,14 @@ export default function ClientLog({ token }: { token: string }) {
         )}
       </section>
 
-      <p className="mt-5 text-center text-sm">
-        <Link href={`/check-in/${token}`} className="font-semibold text-lime">
+      <p className="mt-5 text-center text-base">
+        <Link href={`/check-in/${token}`} className="tap inline-flex items-center font-semibold text-lime">
           Weekly check-in →
         </Link>
       </p>
-      <p className="mt-3 text-center text-xs text-soft">CoachOS AI (Beta) · only you and your coach see this log.</p>
+      <p className="mt-3 flex items-center justify-center gap-2 text-center text-sm text-soft">
+        <LogoMark className="h-5 w-5" /> CoachOS AI (Beta) · only you and your coach see this log.
+      </p>
       <LegalLinks className="mt-3 pb-6" />
     </div>
   );
