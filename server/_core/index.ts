@@ -8,7 +8,7 @@ import { serveStatic, setupVite } from "./vite";
 import { assertSessionSecret } from "./auth";
 import { coachFromRequest } from "./context";
 import { pingDb } from "../db";
-import { alertSafe, errorMessage, logTrpcError, sendAlert } from "./errorLog";
+import { alertSafe, errorMessage, logTrpcError, redactForLog, sendAlert } from "./errorLog";
 import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
 import { parseTrustProxy } from "../limits";
@@ -99,8 +99,8 @@ async function startServer() {
     }
     console.error(
       "[Error] Unhandled request error",
-      JSON.stringify({ method: req.method, path: req.path, message: errorMessage(error) }),
-      error instanceof Error ? error.stack : ""
+      JSON.stringify({ method: req.method, path: redactForLog(req.path), message: redactForLog(errorMessage(error)) }),
+      error instanceof Error ? redactForLog(error.stack ?? "") : ""
     );
     void sendAlert(`express:${req.path}`, `${req.method} ${req.path} failed: ${alertSafe(errorMessage(error))}`);
     if (res.headersSent) return next(error);
@@ -123,7 +123,7 @@ async function startServer() {
 }
 
 process.on("unhandledRejection", reason => {
-  console.error("[Error] Unhandled promise rejection:", reason instanceof Error ? reason.stack : reason);
+  console.error("[Error] Unhandled promise rejection:", redactForLog(reason instanceof Error ? reason.stack ?? reason.message : String(reason)));
 });
 
 startServer().catch(error => {

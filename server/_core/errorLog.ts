@@ -5,6 +5,24 @@ export function errorMessage(error: unknown): string {
 }
 
 /**
+ * Hides the data inside database errors before they're logged. Drizzle's
+ * "Failed query: … params: …" repeats the query's values (a client's name,
+ * notes, injury details), and MySQL's "Duplicate entry 'x' for key" repeats
+ * the clashing value. The SQL itself, the error code and the stack stay, so
+ * the log is still useful for fixing the bug. Email addresses and the codes
+ * in clients' private links are hidden too. Server logs are kept by the
+ * host, so they must not hold client details (POPIA).
+ */
+export function redactForLog(text: string): string {
+  return text
+    .replace(/\bparams:[^\n]*/gi, "params: [hidden]")
+    .replace(/Duplicate entry '(?:[^'\\]|\\.)*'/gi, "Duplicate entry '[hidden]'")
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email hidden]")
+    // A client's private link works like a password: never log one.
+    .replace(/\/(check-in|log|program)\/[A-Za-z0-9_-]{8,}/g, "/$1/[private link]");
+}
+
+/**
  * Expected outcomes (bad input, not logged in, not found, rate limited) are
  * not errors and stay out of the log, so real failures stand out.
  */
@@ -59,10 +77,11 @@ export function resetAlertsForTests(): void {
  */
 export function logTrpcError({ error, path, type }: { error: TRPCError; path?: string; type: string }): boolean {
   if (EXPECTED_TRPC_CODES.has(error.code)) return false;
+  const stack = error.cause instanceof Error ? error.cause.stack : error.stack;
   console.error(
     "[Error] API call failed",
-    JSON.stringify({ path: path ?? "unknown", type, code: error.code, message: error.message }),
-    error.cause instanceof Error ? error.cause.stack : error.stack
+    JSON.stringify({ path: path ?? "unknown", type, code: error.code, message: redactForLog(error.message) }),
+    redactForLog(stack ?? "")
   );
   void sendAlert(`${path ?? "unknown"}:${error.code}`, `${path ?? "a request"} failed (${error.code}): ${alertSafe(error.message)}`);
   return true;
