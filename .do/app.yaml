@@ -25,7 +25,7 @@ services:
         value: ${coachos-db.CA_CERT}
       - key: TRUST_PROXY
         scope: RUN_TIME
-        value: "1"
+        value: "2"   # Cloudflare edge + App Platform router; verified with the connection check
       - key: TZ
         scope: RUN_TIME
         value: Africa/Johannesburg   # change to your coaches' time zone

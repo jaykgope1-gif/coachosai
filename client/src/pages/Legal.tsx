@@ -113,8 +113,10 @@ export function PrivacyPage() {
       <section>
         <h2>Where data is kept</h2>
         <p>
-          Data is stored in a database and private file storage operated for us by [hosting provider(s) and region]. [Describe
-          backups: how often, where, and for how long they are kept.]
+          Data is stored in a managed MySQL database operated for us by DigitalOcean in London, United Kingdom. Encrypted
+          connections are used between the app and the database, and only the app is allowed to connect to it. DigitalOcean
+          takes an automatic backup every day, stored with the database in the same region and kept for [number of days, to
+          confirm with DigitalOcean]. Progress photos are switched off during the beta, so no photo storage is used.
         </p>
       </section>
 
