@@ -12,7 +12,11 @@ export type LimitKind =
   | "publicLogWrite"
   | "publicPhotoUpload"
   | "login"
-  | "loginAccount";
+  | "loginAccount"
+  | "signup"
+  | "feedback"
+  | "publicProgram"
+  | "aiBurst";
 
 type Bucket = { count: number; resetAt: number };
 
@@ -25,6 +29,10 @@ const WINDOW_MS: Record<LimitKind, number> = {
   publicPhotoUpload: 60 * 60 * 1000,
   login: 15 * 60 * 1000,
   loginAccount: 60 * 60 * 1000,
+  signup: 60 * 60 * 1000,
+  feedback: 60 * 60 * 1000,
+  publicProgram: 60 * 60 * 1000,
+  aiBurst: 10 * 60 * 1000,
 };
 
 const MAX: Record<LimitKind, number> = {
@@ -36,6 +44,11 @@ const MAX: Record<LimitKind, number> = {
   publicPhotoUpload: 10,
   login: 10,
   loginAccount: 20,
+  signup: 10,
+  feedback: 20,
+  publicProgram: 120,
+  /** On top of the daily AI allowance: stops a stuck button or script burning it in seconds. */
+  aiBurst: 30,
 };
 
 const buckets = new Map<string, Bucket>();
@@ -106,4 +119,8 @@ export const limitDescription = {
   publicPhotoUpload: `${MAX.publicPhotoUpload} photo uploads per token/IP per hour`,
   login: `${MAX.login} login attempts per IP per 15 minutes`,
   loginAccount: `${MAX.loginAccount} login attempts per account per hour, from any address`,
+  signup: `${MAX.signup} sign-up attempts per IP per hour`,
+  feedback: `${MAX.feedback} feedback messages per coach per hour`,
+  publicProgram: `${MAX.publicProgram} program page loads per link/IP per hour`,
+  aiBurst: `${MAX.aiBurst} AI requests per coach per 10 minutes (plus the daily allowance)`,
 } as const;
