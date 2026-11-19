@@ -28,7 +28,16 @@ export const BETA_DATA_NOTICE =
   "Beta: please use first names or initials only. Keep injury notes to what matters for training (e.g. \"sore left knee\"): no diagnoses, medication, phone numbers, emails or ID numbers.";
 /** Longest answer a client can type in each check-in text box. */
 export const CHECKIN_TEXT_MAX = 500;
-export const CHECKIN_CONSENT_TEXT = "Your coach will see these answers.";
+/**
+ * What a client agrees to before each check-in is sent (POPIA: check-ins can
+ * hold health information, and the AI summary is written by Google Gemini).
+ * Bump the version when the wording changes.
+ */
+export const CHECKIN_CONSENT_VERSION = "2026-11-19";
+export function checkInConsentText(coachName: string): string {
+  const coach = coachName.trim().split(/\s+/)[0] || "my coach";
+  return `I agree that ${coach} will see these answers, and that CoachOS uses AI (Google Gemini) to write a short summary of them for ${coach}. My answers may include health information, like pain or injuries.`;
+}
 export const APP_VERSION = "1.0.0-beta";
 
 /** Daily AI allowance per coach (see server/aiBudget.ts). */

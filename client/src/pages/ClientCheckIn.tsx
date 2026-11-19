@@ -4,7 +4,7 @@ import { LegalLinks } from "@/components/LegalLinks";
 import { ClientPageSkeleton } from "@/components/Skeletons";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-import { CHECKIN_CONSENT_TEXT, CHECKIN_TEXT_MAX } from "@shared/const";
+import { CHECKIN_TEXT_MAX, checkInConsentText } from "@shared/const";
 import { CheckCircle2, Flame, Loader2, Minus, Plus, Send } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Link } from "wouter";
@@ -115,6 +115,9 @@ export default function ClientCheckIn({ token }: { token: string }) {
   const [pain, setPain] = useState(initial.pain ?? "");
   const [helpRequest, setHelpRequest] = useState(initial.helpRequest ?? "");
   const [website, setWebsite] = useState("");
+  // Asked every time and never pre-ticked or saved: POPIA consent for health information and the AI summary.
+  const [consent, setConsent] = useState(false);
+  const [consentMissing, setConsentMissing] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const energyLabel = useId();
   const sleepLabel = useId();
@@ -180,6 +183,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
             setEnergy(3);
             setSleep(3);
             setSessionsCompleted(0);
+            setConsent(false);
           }}
           className="tap mx-auto mt-4 text-sm font-semibold text-soft underline-offset-4 hover:underline"
         >
@@ -206,6 +210,12 @@ export default function ClientCheckIn({ token }: { token: string }) {
         onSubmit={event => {
           event.preventDefault();
           if (submit.isPending) return;
+          if (!consent) {
+            setConsentMissing(true);
+            document.getElementById("consent")?.scrollIntoView({ behavior: "smooth", block: "center" });
+            document.getElementById("consent")?.focus();
+            return;
+          }
           submit.mutate({
             token,
             consent: true,
@@ -273,6 +283,28 @@ export default function ClientCheckIn({ token }: { token: string }) {
         <TextAnswer id="pain" label="Any pain, niggles or injuries?" placeholder="“None” is a fine answer." value={pain} onChange={setPain} />
         <TextAnswer id="help" label="What's one thing you want help with next week?" placeholder="One line is plenty." value={helpRequest} onChange={setHelpRequest} />
 
+        <div className={cn("card-surface p-4", consentMissing && !consent && "border-danger/60")}>
+          <label htmlFor="consent" className="flex min-h-11 cursor-pointer items-start gap-3">
+            <input
+              id="consent"
+              type="checkbox"
+              checked={consent}
+              onChange={event => {
+                setConsent(event.target.checked);
+                if (event.target.checked) setConsentMissing(false);
+              }}
+              aria-describedby={consentMissing && !consent ? "consent-error" : undefined}
+              className="mt-0.5 h-6 w-6 shrink-0 accent-[var(--brand-lime)]"
+            />
+            <span className="text-base text-soft-light">{checkInConsentText(coachName)}</span>
+          </label>
+          {consentMissing && !consent && (
+            <p id="consent-error" role="alert" className="mt-2 text-sm font-semibold text-danger">
+              Please tick the box to agree before sending.
+            </p>
+          )}
+        </div>
+
         <label className="sr-only" htmlFor="website">
           Leave this field blank
         </label>
@@ -315,7 +347,9 @@ export default function ClientCheckIn({ token }: { token: string }) {
             {submit.isPending ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <Send className="h-5 w-5" aria-hidden="true" />}
             {submit.isPending ? "Sending to your coach…" : `Send to ${coachFirstName}`}
           </button>
-          <p className="mt-1.5 text-center text-xs text-soft">{CHECKIN_CONSENT_TEXT}</p>
+          <p className="mt-1.5 text-center text-xs text-soft">
+            {consent ? "Only your coach sees your answers." : "Tick the box above the button to agree, then send."}
+          </p>
         </div>
       </div>
     </div>
