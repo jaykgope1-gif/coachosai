@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
+import { CHECKIN_TEXT_MAX, SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
+import { PROGRAM_LIMITS } from "@shared/programRules";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -40,8 +41,8 @@ const checkInAnswersSchema = z.object({
   energy: z.number().int().min(1).max(5),
   sessionsCompleted: z.number().int().min(0).max(30),
   sleep: z.number().int().min(1).max(5),
-  pain: z.string().max(500).default(""),
-  helpRequest: z.string().max(500).default(""),
+  pain: z.string().max(CHECKIN_TEXT_MAX).default(""),
+  helpRequest: z.string().max(CHECKIN_TEXT_MAX).default(""),
 });
 
 const programInputSchema = z.object({
@@ -152,17 +153,18 @@ function uniqueExercises(names: string[]): string[] {
 
 const exerciseSchema = z.object({
   id: z.string().min(1),
-  name: z.string().min(1).max(160),
-  sets: z.number().int().min(1).max(20),
-  reps: z.string().min(1).max(40),
-  notes: z.string().max(300).default(""),
+  name: z.string().min(1).max(PROGRAM_LIMITS.exerciseName),
+  sets: z.number().int().min(1).max(PROGRAM_LIMITS.sets),
+  reps: z.string().min(1).max(PROGRAM_LIMITS.reps),
+  notes: z.string().max(PROGRAM_LIMITS.notes).default(""),
 });
 
 const daySchema = z.object({
   id: z.string().min(1),
-  day: z.string().min(1).max(60),
-  focus: z.string().min(1).max(120),
-  exercises: z.array(exerciseSchema).min(1).max(20),
+  day: z.string().min(1).max(PROGRAM_LIMITS.dayLabel),
+  // Optional: "Add training day" starts it empty and the AI sometimes leaves it out.
+  focus: z.string().max(PROGRAM_LIMITS.focus).default(""),
+  exercises: z.array(exerciseSchema).min(1).max(PROGRAM_LIMITS.exercisesPerDay),
 });
 
 function publicCoach(coach: { id: number; email: string; name: string; isAdmin: boolean }) {
@@ -547,10 +549,10 @@ export const appRouter = router({
       .input(
         z.object({
           clientId: z.number().int().positive(),
-          title: z.string().min(1).max(200),
-          summary: z.string().max(2000).default(""),
-          coachNotes: z.string().max(2000).default(""),
-          days: z.array(daySchema).min(1).max(7),
+          title: z.string().min(1).max(PROGRAM_LIMITS.title),
+          summary: z.string().max(PROGRAM_LIMITS.summary).default(""),
+          coachNotes: z.string().max(PROGRAM_LIMITS.coachNotes).default(""),
+          days: z.array(daySchema).min(1).max(PROGRAM_LIMITS.days),
           status: z.enum(["draft", "assigned"]),
         })
       )

@@ -352,12 +352,13 @@ export function deriveStatus(input: {
   return { status: "on_track", reason: `Checked in ${since === 0 ? "today" : `${since}d ago`}` };
 }
 
-type ClientAggregates = {
+export type ClientAggregates = {
   lastCheckInAt: Date | null;
   latestFlag: CheckInFlag | null;
   /** Sessions the client reported in their most recent check-in. */
   latestSessionsCompleted: number | null;
   unread: number;
+  unreadFlagged: number;
 };
 
 /**
@@ -379,7 +380,7 @@ export function weeklySessions(
 async function loadAggregates(clientIds: number[]): Promise<Map<number, ClientAggregates>> {
   const map = new Map<number, ClientAggregates>();
   for (const id of clientIds) {
-    map.set(id, { lastCheckInAt: null, latestFlag: null, latestSessionsCompleted: null, unread: 0 });
+    map.set(id, { lastCheckInAt: null, latestFlag: null, latestSessionsCompleted: null, unread: 0, unreadFlagged: 0 });
   }
   if (clientIds.length === 0) return map;
 
@@ -399,12 +400,15 @@ async function loadAggregates(clientIds: number[]): Promise<Map<number, ClientAg
       const reported = Number(row.answers?.sessionsCompleted);
       entry.latestSessionsCompleted = Number.isFinite(reported) ? reported : null;
     }
-    if (!row.isRead) entry.unread += 1;
+    if (!row.isRead) {
+      entry.unread += 1;
+      if (row.flag === "attention") entry.unreadFlagged += 1;
+    }
   }
   return map;
 }
 
-function toSummary(row: ClientRow, agg: ClientAggregates): ClientSummary {
+export function toSummary(row: ClientRow, agg: ClientAggregates): ClientSummary {
   const sessions = weeklySessions(row, agg.latestSessionsCompleted);
   const { status, reason } = deriveStatus({
     lastCheckInAt: agg.lastCheckInAt,
@@ -428,8 +432,11 @@ function toSummary(row: ClientRow, agg: ClientAggregates): ClientSummary {
     lastCheckInAt: agg.lastCheckInAt ? new Date(agg.lastCheckInAt).toISOString() : null,
     daysSinceCheckIn: daysSince(agg.lastCheckInAt),
     weeklyAdherence: sessions.adherencePct,
+    awaitingFirstCheckIn: agg.lastCheckInAt === null,
     missedCheckIns: row.missedCheckIns,
     unreadCheckIns: agg.unread,
+    unreadFlaggedCheckIns: agg.unreadFlagged,
+    checkInToken: row.checkInToken,
     lastCheckInFlag: agg.latestFlag,
     isSample: row.isSample,
   };
@@ -540,7 +547,6 @@ export async function getClientDetail(
     sessionsPlanned: sessions.planned,
     sessionsCompleted: sessions.completed,
     startedOn: new Date(row.startedOn).toISOString(),
-    checkInToken: row.checkInToken,
     progress: hasLogs ? buildProgressFromLogs(logs.bodyweights, logs.lifts, row.focusLift) : row.progress,
     bodyweightLogs: logs.bodyweights,
     liftLogs: logs.lifts,

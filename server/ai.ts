@@ -2,6 +2,7 @@ import { ENV, GEMINI_API_BASE } from "./_core/env";
 import { recordAiUsage } from "./db";
 import type { CheckInAnswers, CheckInSummary, ProgramDay } from "@shared/coach";
 import { applyFlagRules, cleanClientText, ruleFlagReasons } from "./checkInRules";
+import { fitProgramToLimits } from "@shared/programRules";
 
 /**
  * Real model calls against Google's Gemini API through its OpenAI-compatible
@@ -274,12 +275,13 @@ function validateProgram(value: unknown): RawProgram | null {
     }))
     .filter(day => day.exercises.length > 0);
   if (days.length === 0) return null;
-  return {
-    title: raw.title.trim() || "Weekly program",
-    summary: String(raw.summary ?? "").trim(),
-    coachNotes: String(raw.coachNotes ?? "").trim(),
+  // Whatever the model sent, the coach must be able to save it as it is.
+  return fitProgramToLimits({
+    title: raw.title,
+    summary: String(raw.summary ?? ""),
+    coachNotes: String(raw.coachNotes ?? ""),
     days,
-  };
+  });
 }
 
 export async function generateProgramDraft(input: {
@@ -366,6 +368,10 @@ function validateSummary(value: unknown): CheckInSummary | null {
         ? (typeof raw.flagReason === "string" && raw.flagReason.trim()) || "Review this check-in"
         : "",
   };
+}
+
+export function validateProgramForTests(value: unknown): RawProgram | null {
+  return validateProgram(value);
 }
 
 export function validateCheckInSummaryForTests(value: unknown): CheckInSummary | null {
