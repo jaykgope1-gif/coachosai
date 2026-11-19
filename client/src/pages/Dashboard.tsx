@@ -173,7 +173,7 @@ function FirstSteps({ clients }: { clients: ClientSummary[] }) {
     <section className="card-surface animate-rise p-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-sm font-semibold">First steps</h2>
-        <button type="button" onClick={hide} className="text-xs font-semibold text-soft hover:text-foreground">
+        <button type="button" onClick={hide} className="tap -my-2 inline-flex items-center text-sm font-semibold text-soft hover:text-foreground">
           Hide this
         </button>
       </div>
@@ -396,7 +396,7 @@ export default function Dashboard() {
         {clients.some(client => client.isSample) && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
             <span className="text-xs text-soft">Ready to use your own roster? Remove the example clients.</span>
-            <button type="button" onClick={() => window.confirm("Remove all Sample data? This cannot be undone.") && startFresh.mutate()} disabled={startFresh.isPending} className="flex items-center gap-1.5 text-xs font-semibold text-warn hover:text-foreground">
+            <button type="button" onClick={() => window.confirm("Remove all Sample data? This cannot be undone.") && startFresh.mutate()} disabled={startFresh.isPending} className="tap flex items-center gap-1.5 text-sm font-semibold text-warn hover:text-foreground">
               <RotateCcw className="h-3.5 w-3.5" /> {startFresh.isPending ? "Removing…" : "Start fresh"}
             </button>
           </div>

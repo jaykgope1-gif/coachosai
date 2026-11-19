@@ -415,7 +415,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                 type="button"
                 onClick={generateNow}
                 disabled={!canGenerate}
-                className="flex items-center gap-2 rounded-xl bg-lime px-4 py-2.5 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="tap flex items-center gap-2 rounded-xl bg-lime px-4 py-2.5 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {generate.isPending ? (
                   <>

@@ -78,7 +78,7 @@ function DeleteClientCard({ clientId, clientName }: { clientId: number; clientNa
         links stop working at once. This can't be undone.
       </p>
       {!confirming ? (
-        <button type="button" onClick={() => setConfirming(true)} className="mt-3 rounded-xl border border-danger/50 px-3 py-2 text-xs font-semibold text-danger hover:bg-danger/10">
+        <button type="button" onClick={() => setConfirming(true)} className="tap mt-3 rounded-xl border border-danger/50 px-3 py-2 text-sm font-semibold text-danger hover:bg-danger/10">
           Delete this client…
         </button>
       ) : (
@@ -94,10 +94,10 @@ function DeleteClientCard({ clientId, clientName }: { clientId: number; clientNa
             <input className="field mt-1.5" autoComplete="off" value={typed} onChange={event => setTyped(event.target.value)} />
           </label>
           <div className="flex gap-2">
-            <button type="button" onClick={() => { setConfirming(false); setTyped(""); }} className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft">
+            <button type="button" onClick={() => { setConfirming(false); setTyped(""); }} className="tap rounded-xl border border-border px-3 py-2 text-sm font-semibold text-soft">
               Cancel
             </button>
-            <button type="submit" disabled={!matches || deleteClient.isPending} className="rounded-xl bg-danger px-3 py-2 text-xs font-semibold text-lime-foreground disabled:opacity-50">
+            <button type="submit" disabled={!matches || deleteClient.isPending} className="tap rounded-xl bg-danger px-3 py-2 text-xs font-semibold text-lime-foreground disabled:opacity-50">
               {deleteClient.isPending ? "Deleting…" : "Permanently delete"}
             </button>
           </div>
@@ -198,7 +198,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
     <div className="space-y-5">
       <Link
         href="/dashboard"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground"
+        className="tap inline-flex items-center gap-1.5 text-sm font-semibold text-soft transition-colors hover:text-foreground"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
         Roster
@@ -572,7 +572,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                   type="button"
                   disabled={!notesDirty || saveNotes.isPending}
                   onClick={() => saveNotes.mutate({ clientId: client.id, body: notes })}
-                  className="rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                  className="tap rounded-xl bg-lime px-3.5 py-2 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
                   {saveNotes.isPending ? "Saving…" : "Save notes"}
                 </button>

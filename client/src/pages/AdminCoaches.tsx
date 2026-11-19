@@ -1,3 +1,4 @@
+import { ListSkeleton } from "@/components/Skeletons";
 import { relativeDays } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { Copy, KeyRound, UsersRound } from "lucide-react";
@@ -69,7 +70,7 @@ export default function AdminCoaches() {
           <h2 className="text-sm font-semibold">Coach accounts</h2>
         </div>
         {coaches.isLoading ? (
-          <div className="shimmer m-4 h-24 rounded-xl" />
+          <ListSkeleton rows={3} />
         ) : coaches.error ? (
           <div className="border-t border-border px-4 py-5">
             <p className="text-sm text-soft">{coaches.error.message}</p>

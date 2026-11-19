@@ -75,7 +75,7 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
         <button
           type="button"
           onClick={() => navigate(`/clients/${checkIn.clientId}`)}
-          className="text-sm font-semibold transition-colors hover:text-lime"
+          className="tap -my-2 inline-flex items-center text-base font-semibold transition-colors hover:text-lime"
         >
           {checkIn.clientName}
         </button>
@@ -233,7 +233,7 @@ export default function CheckIns() {
             type="button"
             disabled={!shareLink}
             onClick={copyShareLink}
-            className="flex items-center justify-center gap-2 rounded-xl bg-lime px-4 py-2.5 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+            className="tap flex items-center justify-center gap-2 rounded-xl bg-lime px-4 py-2.5 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
           >
             <Copy className="h-4 w-4" />
             Copy link
@@ -248,7 +248,7 @@ export default function CheckIns() {
               href={`/check-in/${shareClient.data?.checkInToken}`}
               target="_blank"
               rel="noreferrer"
-              className="rounded-xl border border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground"
+              className="tap inline-flex items-center rounded-xl border border-border px-3 py-2 text-sm font-semibold text-soft transition-colors hover:text-foreground"
             >
               Preview it
             </a>
@@ -276,7 +276,7 @@ export default function CheckIns() {
                 onClick={() => setFilter(tab.key)}
                 aria-pressed={filter === tab.key}
                 className={
-                  "rounded-full px-3 py-2 text-sm font-semibold transition-colors " +
+                  "tap rounded-full px-3 py-2 text-sm font-semibold transition-colors " +
                   (filter === tab.key
                     ? "bg-lime text-lime-foreground"
                     : "text-soft hover:text-foreground")

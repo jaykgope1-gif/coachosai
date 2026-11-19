@@ -52,7 +52,7 @@ function ChangePassword() {
         </label>
         {mismatch && <p className="text-xs text-danger sm:col-span-3">The new passwords don't match.</p>}
         <div className="sm:col-span-3">
-          <button type="submit" disabled={change.isPending || mismatch || !current || !next} className="rounded-xl bg-lime px-4 py-2 text-sm font-semibold text-lime-foreground disabled:opacity-50">
+          <button type="submit" disabled={change.isPending || mismatch || !current || !next} className="tap rounded-xl bg-lime px-4 py-2 text-sm font-semibold text-lime-foreground disabled:opacity-50">
             {change.isPending ? "Saving…" : "Change password"}
           </button>
         </div>
@@ -85,7 +85,7 @@ function LogoutEverywhere() {
         type="button"
         disabled={logout.isPending}
         onClick={() => window.confirm("Sign out on every device, including this one?") && logout.mutate()}
-        className="mt-3 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-soft hover:text-foreground disabled:opacity-50"
+        className="tap mt-3 rounded-xl border border-border px-4 py-2 text-sm font-semibold text-soft hover:text-foreground disabled:opacity-50"
       >
         {logout.isPending ? "Signing out…" : "Log out of all devices"}
       </button>
@@ -182,7 +182,7 @@ export default function Account() {
           <button
             type="button"
             onClick={() => setConfirming(true)}
-            className="mt-4 rounded-xl border border-danger/50 px-4 py-2 text-sm font-semibold text-danger hover:bg-danger/10"
+            className="tap mt-4 rounded-xl border border-danger/50 px-4 py-2 text-sm font-semibold text-danger hover:bg-danger/10"
           >
             Delete my account…
           </button>
@@ -209,7 +209,7 @@ export default function Account() {
               <button
                 type="submit"
                 disabled={deleteAccount.isPending || confirmText !== "DELETE" || !password}
-                className="flex items-center gap-2 rounded-xl bg-danger px-4 py-2 text-sm font-semibold text-lime-foreground disabled:opacity-50"
+                className="tap flex items-center gap-2 rounded-xl bg-danger px-4 py-2 text-sm font-semibold text-lime-foreground disabled:opacity-50"
               >
                 {deleteAccount.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Permanently delete everything
