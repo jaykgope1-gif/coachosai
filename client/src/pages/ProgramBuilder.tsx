@@ -1,5 +1,9 @@
 import { trpc } from "@/lib/trpc";
+import { EmptyState } from "@/components/EmptyState";
+import { PageSkeleton, Skeleton } from "@/components/Skeletons";
 import type { ProgramDay, ProgramDraft } from "@shared/coach";
+import { BETA_DATA_NOTICE } from "@shared/const";
+import { PROGRAM_LIMITS, programSaveProblem } from "@shared/programRules";
 import {
   Check,
   Copy,
@@ -7,6 +11,7 @@ import {
   RefreshCw,
   Sparkles,
   Trash2,
+  UserPlus,
   Wand2,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
@@ -63,6 +68,19 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
   const [instructions, setInstructions] = useState("");
   const [draft, setDraft] = useState<ProgramDraft | null>(null);
   const [loadedClientId, setLoadedClientId] = useState<number | null>(null);
+  /** True when the draft on screen has changes that aren't saved yet. */
+  const [unsaved, setUnsaved] = useState(false);
+
+  // Warn before closing or reloading the tab with an unsaved draft.
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
 
   // Pre-fill the brief the moment a client is picked: the coach should never
   // retype what the roster already knows.
@@ -84,6 +102,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
           }
         : null
     );
+    setUnsaved(false);
     setLoadedClientId(client.id);
   }, [client, loadedClientId]);
 
@@ -95,6 +114,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
         coachNotes: result.coachNotes,
         days: result.days,
       });
+      setUnsaved(true);
       toast.success("Draft ready — edit anything before you send it.");
     },
     onError: error => toast.error(error.message),
@@ -102,6 +122,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
 
   const save = trpc.programs.save.useMutation({
     onSuccess: saved => {
+      setUnsaved(false);
       toast.success(
         saved.status === "assigned"
           ? `Program assigned to ${saved.clientName}.`
@@ -117,8 +138,13 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
     [draft]
   );
 
+  const editDraft: typeof setDraft = update => {
+    setUnsaved(true);
+    setDraft(update);
+  };
+
   const updateDay = (dayId: string, patch: Partial<ProgramDay>) => {
-    setDraft(current =>
+    editDraft(current =>
       current
         ? {
             ...current,
@@ -133,7 +159,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
     exerciseId: string,
     patch: Partial<ProgramDay["exercises"][number]>
   ) => {
-    setDraft(current =>
+    editDraft(current =>
       current
         ? {
             ...current,
@@ -153,7 +179,8 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
   };
 
   const addExercise = (dayId: string) => {
-    setDraft(current =>
+    if (draft?.days.find(day => day.id === dayId)?.exercises.length === PROGRAM_LIMITS.exercisesPerDay) return;
+    editDraft(current =>
       current
         ? {
             ...current,
@@ -174,7 +201,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
   };
 
   const removeExercise = (dayId: string, exerciseId: string) => {
-    setDraft(current =>
+    editDraft(current =>
       current
         ? {
             ...current,
@@ -192,7 +219,8 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
   };
 
   const addDay = () => {
-    setDraft(current =>
+    if ((draft?.days.length ?? 0) >= PROGRAM_LIMITS.days) return;
+    editDraft(current =>
       current
         ? {
             ...current,
@@ -211,18 +239,14 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
   };
 
   const removeDay = (dayId: string) => {
-    setDraft(current =>
+    editDraft(current =>
       current ? { ...current, days: current.days.filter(day => day.id !== dayId) } : current
     );
   };
 
   const canGenerate = selectedId !== null && !generate.isPending;
-  const canSave =
-    draft !== null &&
-    draft.days.length > 0 &&
-    draft.days.every(
-      day => day.exercises.length > 0 && day.exercises.every(exercise => exercise.name.trim())
-    );
+  const saveProblem = draft ? programSaveProblem(draft) : null;
+  const canSave = draft !== null && saveProblem === null;
 
   const generateNow = () => {
     if (selectedId === null) {
@@ -241,6 +265,8 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
       instructions: instructions.trim() || undefined,
     });
   };
+
+  if (clientsQuery.isLoading) return <PageSkeleton />;
 
   return (
     <div className="space-y-5">
@@ -265,7 +291,10 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
         <select
           className="field mt-3"
           value={selectedId ?? ""}
-          onChange={event => setSelectedId(Number(event.target.value))}
+          onChange={event => {
+            if (unsaved && !window.confirm("You have an unsaved draft. Switch client and lose it?")) return;
+            setSelectedId(Number(event.target.value));
+          }}
         >
           <option value="" disabled>
             Choose a client…
@@ -276,6 +305,14 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
             </option>
           ))}
         </select>
+
+        {selectedId !== null && detailQuery.isLoading && (
+          <div className="mt-5 space-y-3 border-t border-border pt-5" role="status">
+            <span className="sr-only">Loading the client's brief…</span>
+            <Skeleton className="h-10" />
+            <Skeleton className="h-24" />
+          </div>
+        )}
 
         {client && (
           <>
@@ -289,6 +326,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                   <input
                     id="pb-goal"
                     className="field mt-1.5"
+                    maxLength={160}
                     value={goal}
                     onChange={event => setGoal(event.target.value)}
                   />
@@ -334,6 +372,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                   <input
                     id="pb-equipment"
                     className="field mt-1.5"
+                    maxLength={255}
                     value={equipment}
                     onChange={event => setEquipment(event.target.value)}
                   />
@@ -345,6 +384,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                   <textarea
                     id="pb-injuries"
                     rows={2}
+                    maxLength={1000}
                     className="field mt-1.5 resize-y"
                     value={injuriesNotes}
                     onChange={event => setInjuriesNotes(event.target.value)}
@@ -358,11 +398,15 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                   <input
                     id="pb-instructions"
                     className="field mt-1.5"
+                    maxLength={1000}
                     value={instructions}
                     onChange={event => setInstructions(event.target.value)}
                     placeholder="e.g. keep it to 45 minutes, more posterior chain"
                   />
                 </div>
+                <p className="text-xs text-soft sm:col-span-2">
+                  Sent to the AI: {BETA_DATA_NOTICE.replace(/^Beta: /, "")} The client's name is never sent, so don't type it here.
+                </p>
               </div>
             </div>
 
@@ -424,9 +468,9 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                     status: "draft",
                   })
                 }
-                className="rounded-xl border border-border px-3.5 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground disabled:opacity-40"
+                className="tap rounded-xl border border-border px-3.5 py-2 text-sm font-semibold text-soft transition-colors hover:text-foreground disabled:opacity-50"
               >
-                Save draft
+                {unsaved ? "Save draft" : "Saved"}
               </button>
               <button
                 type="button"
@@ -442,7 +486,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                     status: "assigned",
                   })
                 }
-                className="flex items-center gap-1.5 rounded-xl bg-lime px-3.5 py-2 text-xs font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="tap flex items-center gap-1.5 rounded-xl bg-lime px-3.5 py-2 text-sm font-semibold text-lime-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 <Check className="h-3.5 w-3.5" />
                 {save.isPending ? "Saving…" : `Assign to ${client?.name ?? "client"}`}
@@ -450,9 +494,9 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
             </div>
           </div>
 
-          {!canSave && (
-            <p className="mt-3 rounded-xl border border-warn/35 bg-warn/10 px-3 py-2 text-xs text-warn">
-              Give every exercise a name before saving — empty rows are not allowed.
+          {draft && saveProblem && (
+            <p role="status" className="mt-3 rounded-xl border border-warn/35 bg-warn/10 px-3 py-2 text-xs text-warn">
+              {saveProblem}
             </p>
           )}
 
@@ -466,7 +510,8 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                   id="pb-title"
                   className="field mt-1.5"
                   value={draft.title}
-                  onChange={event => setDraft({ ...draft, title: event.target.value })}
+                  maxLength={PROGRAM_LIMITS.title}
+                  onChange={event => editDraft({ ...draft, title: event.target.value })}
                 />
               </div>
               <div>
@@ -477,7 +522,8 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                   id="pb-summary"
                   className="field mt-1.5"
                   value={draft.summary}
-                  onChange={event => setDraft({ ...draft, summary: event.target.value })}
+                  maxLength={PROGRAM_LIMITS.summary}
+                  onChange={event => editDraft({ ...draft, summary: event.target.value })}
                 />
               </div>
             </div>
@@ -487,22 +533,24 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     aria-label="Day label"
+                    maxLength={PROGRAM_LIMITS.dayLabel}
                     className="field w-28 shrink-0 font-semibold"
                     value={day.day}
                     onChange={event => updateDay(day.id, { day: event.target.value })}
                   />
                   <input
-                    aria-label="Day focus"
+                    aria-label="Day focus (optional)"
+                    maxLength={PROGRAM_LIMITS.focus}
                     className="field min-w-0 flex-1"
                     value={day.focus}
-                    placeholder="Focus, e.g. Lower — Squat focus"
+                    placeholder="Focus (optional), e.g. Lower body"
                     onChange={event => updateDay(day.id, { focus: event.target.value })}
                   />
                   <button
                     type="button"
                     onClick={() => removeDay(day.id)}
                     aria-label={`Remove ${day.day}`}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border text-soft transition-colors hover:text-danger"
+                    className="tap flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border text-soft transition-colors hover:text-danger"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -523,6 +571,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                     >
                       <input
                         aria-label="Exercise name"
+                        maxLength={PROGRAM_LIMITS.exerciseName}
                         className="field"
                         value={exercise.name}
                         placeholder="Exercise name"
@@ -534,17 +583,18 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                         aria-label="Sets"
                         type="number"
                         min={1}
-                        max={20}
+                        max={PROGRAM_LIMITS.sets}
                         className="field tnum"
                         value={exercise.sets}
                         onChange={event =>
                           updateExercise(day.id, exercise.id, {
-                            sets: Math.max(1, Number(event.target.value) || 1),
+                            sets: Math.min(PROGRAM_LIMITS.sets, Math.max(1, Number(event.target.value) || 1)),
                           })
                         }
                       />
                       <input
                         aria-label="Reps"
+                        maxLength={PROGRAM_LIMITS.reps}
                         className="field"
                         value={exercise.reps}
                         onChange={event =>
@@ -553,6 +603,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                       />
                       <input
                         aria-label="Note"
+                        maxLength={PROGRAM_LIMITS.notes}
                         className="field"
                         value={exercise.notes}
                         placeholder="Cue or load"
@@ -564,7 +615,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                         type="button"
                         onClick={() => removeExercise(day.id, exercise.id)}
                         aria-label="Remove exercise"
-                        className="flex h-9 w-9 items-center justify-center rounded-xl border border-border text-soft transition-colors hover:text-danger"
+                        className="tap flex h-9 w-9 items-center justify-center rounded-xl border border-border text-soft transition-colors hover:text-danger"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -573,7 +624,8 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                   <button
                     type="button"
                     onClick={() => addExercise(day.id)}
-                    className="flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground"
+                    disabled={day.exercises.length >= PROGRAM_LIMITS.exercisesPerDay}
+                    className="tap flex items-center disabled:opacity-50 gap-1.5 rounded-xl border border-dashed border-border px-3 py-1.5 text-xs font-semibold text-soft transition-colors hover:text-foreground"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     Add exercise
@@ -585,7 +637,8 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
             <button
               type="button"
               onClick={addDay}
-              className="flex items-center gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground"
+              disabled={draft.days.length >= PROGRAM_LIMITS.days}
+              className="tap flex items-center disabled:opacity-50 gap-1.5 rounded-xl border border-dashed border-border px-3 py-2 text-xs font-semibold text-soft transition-colors hover:text-foreground"
             >
               <Plus className="h-3.5 w-3.5" />
               Add training day
@@ -600,7 +653,8 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                 rows={2}
                 className="field mt-1.5 resize-y"
                 value={draft.coachNotes}
-                onChange={event => setDraft({ ...draft, coachNotes: event.target.value })}
+                maxLength={PROGRAM_LIMITS.coachNotes}
+                onChange={event => editDraft({ ...draft, coachNotes: event.target.value })}
               />
             </div>
 
@@ -613,22 +667,32 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
         </section>
       )}
 
-      {!client && !clientsQuery.isLoading && (
-        <section className="card-surface flex flex-col items-center px-6 py-12 text-center">
-          <Wand2 className="h-6 w-6 text-lime" />
-          <h2 className="mt-3 text-base font-semibold">Choose a client to begin</h2>
-          <p className="mt-1 max-w-sm text-sm text-soft">
-            Their goal, experience, schedule, equipment and injury notes load straight into the
-            brief — then one button writes the first draft.
-          </p>
-          {clients.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSelectedId(clients[0].id)}
-              className="mt-4 rounded-xl bg-lime px-4 py-2 text-sm font-semibold text-lime-foreground"
+      {!client && !clientsQuery.isLoading && selectedId === null && (
+        <section className="card-surface">
+          {clients.length === 0 ? (
+            <EmptyState
+              icon={UserPlus}
+              title="Add a client first"
+              action={
+                <button type="button" onClick={() => navigate("/dashboard")} className="tap rounded-xl bg-lime px-4 py-2 text-sm font-semibold text-lime-foreground">
+                  Go to Add client
+                </button>
+              }
             >
-              Start with {clients[0].name}
-            </button>
+              Programs are built from a client's goal, schedule, equipment and injury notes. Add one on the dashboard, then come back.
+            </EmptyState>
+          ) : (
+            <EmptyState
+              icon={Wand2}
+              title="Choose a client to begin"
+              action={
+                <button type="button" onClick={() => setSelectedId(clients[0].id)} className="tap rounded-xl bg-lime px-4 py-2 text-sm font-semibold text-lime-foreground">
+                  Start with {clients[0].name}
+                </button>
+              }
+            >
+              Their goal, experience, schedule, equipment and injury notes load straight into the brief, then one button writes the first draft.
+            </EmptyState>
           )}
         </section>
       )}
