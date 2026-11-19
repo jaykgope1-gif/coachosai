@@ -2,6 +2,7 @@ import { StatusPill } from "@/components/coach/StatusPill";
 import { useCoach } from "@/hooks/useCoach";
 import { EmptyState } from "@/components/EmptyState";
 import { NudgeComposer } from "@/components/coach/NudgeComposer";
+import { WeeklyValueCard } from "@/components/coach/WeeklyValueCard";
 import { WhatsAppField } from "@/components/coach/WhatsAppField";
 import { ListSkeleton, Skeleton } from "@/components/Skeletons";
 import { ATTENTION_ACTION_LABEL, needsAttentionToday, type AttentionItem } from "@/lib/attention";
@@ -307,6 +308,8 @@ export default function Dashboard() {
       </header>
 
       <NeedsAttentionToday clients={clients} />
+
+      <WeeklyValueCard driftingClients={clients.filter(client => !client.isSample && client.dropOffSignals.length > 0).length} />
 
       <FirstSteps clients={clients} />
 

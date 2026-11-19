@@ -158,7 +158,7 @@ export function AssignedProgramCard({
         <div className="mt-4 space-y-2">
           {program.days.map(day => (
             <details key={day.id} className="rounded-xl border border-border bg-white/3 px-3 py-2.5">
-              <summary className="min-h-6 cursor-pointer text-sm font-medium">
+              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
                 {day.focus ? `${day.day} — ${day.focus}` : day.day}
                 <span className="ml-2 text-xs font-normal text-soft">{day.exercises.length} {day.exercises.length === 1 ? "exercise" : "exercises"}</span>
               </summary>

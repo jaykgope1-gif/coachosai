@@ -49,7 +49,7 @@ export function ProgressChart({
               type="button"
               onClick={() => setMetric(option.key)}
               className={
-                "rounded-full px-3 py-1.5 text-xs font-semibold transition-colors " +
+                "tap rounded-full px-3 py-1.5 text-sm font-semibold transition-colors " +
                 (metric === option.key
                   ? "bg-lime text-lime-foreground"
                   : "text-soft hover:text-foreground")
