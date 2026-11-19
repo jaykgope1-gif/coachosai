@@ -39,3 +39,12 @@ describe("Needs attention today", () => {
     expect(list[0].reason).toBe("2 flagged check-ins, not read yet");
   });
 });
+
+describe("drop-off warnings in Needs attention today", () => {
+  it("lists an on-track client whose energy is sliding, with the reason, so the coach can nudge early", () => {
+    const sliding = client({ name: "Sliding", dropOffSignals: [{ key: "energy_down", label: "Energy sliding for 3 weeks (4 → 3 → 2 of 5)" }, { key: "pain_repeat", label: "Pain mentioned in 2 of the last 3 check-ins" }] });
+    const [item] = needsAttentionToday([sliding]);
+    expect(item.action).toBe("nudge");
+    expect(item.reason).toBe("Energy sliding for 3 weeks (4 → 3 → 2 of 5) · Pain mentioned in 2 of the last 3 check-ins");
+  });
+});

@@ -33,7 +33,7 @@ function AnswerGrid({ checkIn }: { checkIn: CheckInRecord }) {
   );
 }
 
-function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
+function InboxItem({ checkIn, whatsappNumber }: { checkIn: CheckInRecord; whatsappNumber: string | null }) {
   const utils = trpc.useUtils();
   const [, navigate] = useLocation();
   // A pending summary means the raw answers are all the coach has, so show them.
@@ -112,6 +112,7 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
         <SuggestedReply
           checkInId={checkIn.id}
           clientName={checkIn.clientName}
+          whatsappNumber={whatsappNumber}
           onUsed={() => {
             if (!checkIn.isRead) markRead.mutate({ ids: [checkIn.id] });
           }}
@@ -335,7 +336,7 @@ export default function CheckIns() {
         ) : (
           <ul className="border-t border-border">
             {filtered.map(checkIn => (
-              <InboxItem key={checkIn.id} checkIn={checkIn} />
+              <InboxItem key={checkIn.id} checkIn={checkIn} whatsappNumber={clients.find(client => client.id === checkIn.clientId)?.whatsappNumber ?? null} />
             ))}
           </ul>
         )}

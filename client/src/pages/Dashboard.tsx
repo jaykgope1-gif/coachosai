@@ -1,6 +1,7 @@
 import { StatusPill } from "@/components/coach/StatusPill";
 import { useCoach } from "@/hooks/useCoach";
 import { EmptyState } from "@/components/EmptyState";
+import { NudgeComposer } from "@/components/coach/NudgeComposer";
 import { WhatsAppField } from "@/components/coach/WhatsAppField";
 import { ListSkeleton, Skeleton } from "@/components/Skeletons";
 import { ATTENTION_ACTION_LABEL, needsAttentionToday, type AttentionItem } from "@/lib/attention";
@@ -9,7 +10,7 @@ import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import type { ClientSummary } from "@shared/coach";
 import { BETA_DATA_NOTICE } from "@shared/const";
-import { ArrowRight, CheckCircle2, Inbox, Link2, Plus, RotateCcw, Sparkles, TriangleAlert, UserPlus, Users } from "lucide-react";
+import { ArrowRight, CheckCircle2, HeartHandshake, Inbox, Plus, RotateCcw, Sparkles, TriangleAlert, UserPlus, Users } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "wouter";
@@ -17,44 +18,53 @@ import { useLocation } from "wouter";
 /** One row of "Needs attention today": who, why, and the single thing to do. */
 function AttentionRow({ item }: { item: AttentionItem }) {
   const [, navigate] = useLocation();
+  const [nudging, setNudging] = useState(false);
   const { client, action, reason } = item;
-  const run = async () => {
+  const run = () => {
     if (action === "read") return navigate(`/check-ins?client=${client.id}`);
     if (action === "review") return navigate(`/clients/${client.id}`);
-    const link = `${window.location.origin}/check-in/${client.checkInToken}`;
-    try {
-      await navigator.clipboard.writeText(link);
-      toast.success(`${client.name}'s check-in link copied. Paste it into WhatsApp or a text to nudge them.`);
-    } catch {
-      toast.error("Couldn't copy automatically. Open their profile and use Share with client.");
-    }
+    setNudging(true);
   };
-  const ActionIcon = action === "read" ? Inbox : action === "nudge" ? Link2 : ArrowRight;
+  const ActionIcon = action === "read" ? Inbox : action === "nudge" ? HeartHandshake : ArrowRight;
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3 first:border-t-0">
-      <button type="button" onClick={() => navigate(`/clients/${client.id}`)} className="group flex min-w-0 flex-1 basis-56 items-center gap-3 text-left">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold">
-          {initials(client.name)}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="truncate text-sm font-semibold group-hover:text-lime">{client.name}</span>
-            <StatusPill status={client.status} />
+    <li className="border-t border-border px-4 py-3 first:border-t-0">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" onClick={() => navigate(`/clients/${client.id}`)} className="group flex min-w-0 flex-1 basis-56 items-center gap-3 text-left">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold">
+            {initials(client.name)}
           </span>
-          <span className="mt-0.5 block text-sm text-soft">{reason}</span>
-        </span>
-      </button>
-      <button
-        type="button"
-        onClick={run}
-        className={cn(
-          "tap flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors max-sm:ml-13",
-          action === "read" ? "border border-lime/40 bg-lime-soft text-lime hover:bg-lime/20" : "border border-border text-foreground hover:border-lime/50"
+          <span className="min-w-0 flex-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="truncate text-sm font-semibold group-hover:text-lime">{client.name}</span>
+              <StatusPill status={client.status} />
+            </span>
+            <span className="mt-0.5 block text-sm text-soft">{reason}</span>
+          </span>
+        </button>
+        {!nudging && (
+          <button
+            type="button"
+            onClick={run}
+            className={cn(
+              "tap flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-colors max-sm:ml-13",
+              action === "review" ? "border border-border text-foreground hover:border-lime/50" : "border border-lime/40 bg-lime-soft text-lime hover:bg-lime/20"
+            )}
+          >
+            <ActionIcon className="h-4 w-4" aria-hidden="true" />
+            {ATTENTION_ACTION_LABEL[action]}
+          </button>
         )}
-      >
-        <ActionIcon className="h-4 w-4" aria-hidden="true" />
-        {ATTENTION_ACTION_LABEL[action]}
-      </button>
+      </div>
+      {nudging && (
+        <NudgeComposer
+          startOpen
+          clientId={client.id}
+          clientName={client.name}
+          whatsappNumber={client.whatsappNumber}
+          checkInToken={client.checkInToken}
+          onClose={() => setNudging(false)}
+        />
+      )}
     </li>
   );
 }

@@ -9,10 +9,10 @@ coach to review.
 | Screen | Path | What it does |
 | --- | --- | --- |
 | Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. |
-| Dashboard | `/dashboard` | Roster with On track / Needs attention / At risk, first-steps checklist. |
+| Dashboard | `/dashboard` | "Needs attention today" (unread flagged check-ins; early signs a client may drop off, with "Send a nudge"), then the roster with On track / Needs attention / At risk. |
 | Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, photos, delete client. |
 | AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign. |
-| Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried; "Suggest a reply" drafts a WhatsApp reply (friendly, direct or short) to copy or open in WhatsApp. |
+| Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried; "Suggest a reply" drafts a WhatsApp reply (friendly, direct or short) to copy or open in WhatsApp (straight into the client's chat when their optional WhatsApp number is saved). |
 | Account settings | `/account` | Change password, log out of all devices, delete account. |
 | Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
 | Admin (founder) | `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, password resets, AI usage, tester feedback. |
@@ -88,8 +88,8 @@ Nothing from the Manus platform is needed.
 
 AI calls go to Google Gemini (`server/ai.ts`) with an explicit output-token ceiling. Only client
 initials (never names or emails), goals, training details, injury notes, coach instructions and
-check-in answers are sent; photos and training logs never are. Suggested replies send no name or
-initials at all: the model writes `{{first_name}}` and the server fills in the client's first name. Every request is counted per day in
+check-in answers are sent; photos and training logs never are. Suggested replies and nudges send no name,
+initials or WhatsApp number at all: the model writes `{{first_name}}` and the server fills in the client's first name. Every request is counted per day in
 Admin → AI usage.
 
 ## Beta hardening

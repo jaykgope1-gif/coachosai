@@ -4,7 +4,7 @@ import type { ClientSummary } from "@shared/coach";
 export type AttentionAction =
   /** Unread flagged check-in: read it in Check-ins. */
   | "read"
-  /** Gone quiet or never checked in: copy their check-in link and send it again. */
+  /** Early signs of dropping off (gone quiet, never started, sliding): send a supportive nudge. */
   | "nudge"
   /** Flagged or falling behind for another reason: open their profile. */
   | "review";
@@ -23,10 +23,16 @@ function isQuiet(client: ClientSummary): boolean {
   return client.status !== "on_track" && (client.awaitingFirstCheckIn || (client.daysSinceCheckIn ?? 0) >= QUIET_AFTER_DAYS);
 }
 
+/** Why a client may be drifting, in one line: the drop-off signals, or their status reason. */
+function nudgeReason(client: ClientSummary): string {
+  return client.dropOffSignals.length > 0 ? client.dropOffSignals.map(signal => signal.label).join(" · ") : client.statusReason;
+}
+
 /**
  * The "Needs attention today" list, most urgent first, one row per client:
  * 1. unread flagged check-ins (the client has told the coach something),
- * 2. clients who have gone quiet or never checked in (nudge them),
+ * 2. clients showing early signs of dropping off: gone quiet, never started,
+ *    energy, sleep or sessions sliding, pain that keeps coming back (nudge them),
  * 3. anyone else flagged at risk or needing attention (review them).
  * At-risk clients come before needs-attention ones within each group.
  */
@@ -36,8 +42,8 @@ export function needsAttentionToday(clients: ClientSummary[]): AttentionItem[] {
     if (client.unreadFlaggedCheckIns > 0) {
       const count = client.unreadFlaggedCheckIns;
       items.push({ client, action: "read", reason: count === 1 ? "Flagged check-in, not read yet" : `${count} flagged check-ins, not read yet` });
-    } else if (isQuiet(client)) {
-      items.push({ client, action: "nudge", reason: client.statusReason });
+    } else if (isQuiet(client) || client.dropOffSignals.length > 0) {
+      items.push({ client, action: "nudge", reason: nudgeReason(client) });
     } else if (client.status !== "on_track") {
       items.push({ client, action: "review", reason: client.statusReason });
     }
@@ -55,6 +61,6 @@ export function needsAttentionToday(clients: ClientSummary[]): AttentionItem[] {
 
 export const ATTENTION_ACTION_LABEL: Record<AttentionAction, string> = {
   read: "Read check-in",
-  nudge: "Copy check-in link",
+  nudge: "Send a nudge",
   review: "Open profile",
 };
