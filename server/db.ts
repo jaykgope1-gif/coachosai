@@ -168,21 +168,29 @@ export async function endCoachSessions(id: number, cutoff: Date, passwordHash?: 
     .where(eq(coaches.id, id));
 }
 
-/** Founder view of coach accounts: no password hashes. */
+/** Founder view of coach accounts: no password hashes; client counts help spot test accounts. */
 export async function listCoachesForAdmin() {
   const db = await requireDb();
-  return db
-    .select({
-      id: coaches.id,
-      name: coaches.name,
-      email: coaches.email,
-      isAdmin: coaches.isAdmin,
-      createdAt: coaches.createdAt,
-      lastSignedIn: coaches.lastSignedIn,
-    })
-    .from(coaches)
-    .where(eq(coaches.isDemo, false))
-    .orderBy(coaches.name);
+  const [rows, counts] = await Promise.all([
+    db
+      .select({
+        id: coaches.id,
+        name: coaches.name,
+        email: coaches.email,
+        isAdmin: coaches.isAdmin,
+        createdAt: coaches.createdAt,
+        lastSignedIn: coaches.lastSignedIn,
+      })
+      .from(coaches)
+      .where(eq(coaches.isDemo, false))
+      .orderBy(coaches.name),
+    db
+      .select({ coachId: clients.coachId, value: sql<number>`count(*)` })
+      .from(clients)
+      .groupBy(clients.coachId),
+  ]);
+  const byCoach = new Map(counts.map(row => [row.coachId, Number(row.value)]));
+  return rows.map(row => ({ ...row, clientCount: byCoach.get(row.id) ?? 0 }));
 }
 
 /** Ends one session (from "Log out") and clears entries whose tokens have expired anyway. */

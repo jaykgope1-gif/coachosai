@@ -474,6 +474,28 @@ export const appRouter = router({
        * out everywhere and returns the password once so the founder can pass it
        * on. Only its hash is stored; it is never logged.
        */
+      /**
+       * Founder-only: permanently deletes another coach's account with all
+       * their clients and data (for removing test accounts). The founder must
+       * type that coach's email. Their own account is deleted from Account.
+       */
+      delete: adminProcedure
+        .input(z.object({ coachId: z.number().int().positive(), confirmEmail: z.string().max(320) }))
+        .mutation(async ({ ctx, input }) => {
+          const target = await db.getCoachById(input.coachId);
+          if (!target) throw new TRPCError({ code: "NOT_FOUND", message: "That coach account doesn't exist." });
+          if (target.id === ctx.coach.id) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: "Use Account settings to delete your own account." });
+          }
+          if (input.confirmEmail.trim().toLowerCase() !== target.email.toLowerCase()) {
+            throw new TRPCError({ code: "BAD_REQUEST", message: `Type ${target.email} exactly to confirm.` });
+          }
+          const result = await db.deleteCoachCompletely(target.id);
+          await processPhotoDeletions().catch(() => undefined); // retried later if storage is unavailable
+          console.info("[Admin] Coach account deleted", JSON.stringify({ by: ctx.coach.id, coachId: target.id, clients: result.clients }));
+          return { deleted: true, clients: result.clients } as const;
+        }),
+
       resetPassword: adminProcedure
         .input(z.object({ coachId: z.number().int().positive() }))
         .mutation(async ({ ctx, input }) => {

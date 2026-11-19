@@ -15,7 +15,7 @@ coach to review.
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried; "Suggest a reply" drafts a WhatsApp reply (friendly, direct or short) to copy or open in WhatsApp (straight into the client's chat when their optional WhatsApp number is saved). |
 | Account settings | `/account` | Change password, log out of all devices, delete account. |
 | Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
-| Admin (founder) | `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, password resets, AI usage, tester feedback. |
+| Admin (founder) | `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, coach accounts (client counts, password resets, delete a test account by typing its email), AI usage, tester feedback. |
 | Terms / Privacy / Support | `/terms`, `/privacy`, `/support` | Draft wording for professional review. |
 
 ## Running it locally
