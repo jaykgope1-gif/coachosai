@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { CHECKIN_TEXT_MAX, SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
 import { PROGRAM_LIMITS } from "@shared/programRules";
+import { parseWhatsAppNumber } from "@shared/whatsapp";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -66,6 +67,20 @@ const clientInputSchema = z.object({
   injuriesNotes: z.string().max(1000),
   /** The exercise whose logged weights feed the progress chart. */
   focusLift: z.string().trim().min(2).max(80).optional(),
+  /** Optional; stored as international digits. Left out = unchanged on edit. */
+  whatsappNumber: z
+    .string()
+    .max(40)
+    .optional()
+    .transform((value, ctx) => {
+      if (value === undefined) return undefined;
+      const parsed = parseWhatsAppNumber(value);
+      if (!parsed.ok) {
+        ctx.addIssue({ code: "custom", message: parsed.message });
+        return z.NEVER;
+      }
+      return parsed.number;
+    }),
 });
 
 function limited(

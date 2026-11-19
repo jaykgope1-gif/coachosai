@@ -119,6 +119,8 @@ export type ClientSummary = {
   id: number;
   name: string;
   email: string | null;
+  /** Optional WhatsApp number, international digits (coach-only data). */
+  whatsappNumber: string | null;
   goal: string;
   experienceLevel: string;
   daysPerWeek: number;

@@ -59,7 +59,9 @@ export function PrivacyPage() {
           </li>
           <li>
             <strong>Client details entered by coaches:</strong> first name or initials (we ask coaches not to use full names),
-            an optional email, goal, experience level, sessions per week, equipment, and injury notes.
+            an optional email, an optional WhatsApp number (only so the coach can open a WhatsApp chat with the client from
+            CoachOS; it is never sent to the AI and never shown on the client's pages), goal, experience level, sessions per
+            week, equipment, and injury notes.
           </li>
           <li>
             <strong>Check-ins:</strong> the client's answers (energy, sleep, sessions completed, pain or niggles, what they want

@@ -5,6 +5,8 @@ import { StatusPill } from "@/components/coach/StatusPill";
 import { PageSkeleton } from "@/components/Skeletons";
 import { CheckInBadge } from "@/components/coach/CheckInBadge";
 import { ShareWithClientMenu } from "@/components/coach/ShareWithClientMenu";
+import { WhatsAppField } from "@/components/coach/WhatsAppField";
+import { formatWhatsAppNumber } from "@shared/whatsapp";
 import { AWAITING_FIRST_CHECK_IN, adherenceLabel, relativeDays, sessionsLabel, shortDate } from "@/lib/format";
 import { LIVE_QUERY_OPTIONS, trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
@@ -119,13 +121,13 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
   const [editing, setEditing] = useState(false);
   // Client emails are optional and hidden unless the coach chooses to show them.
   const [showEmail, setShowEmail] = useState(false);
-  const [editForm, setEditForm] = useState({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "", focusLift: "" });
+  const [editForm, setEditForm] = useState({ name: "", email: "", whatsappNumber: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "", focusLift: "" });
 
   useEffect(() => {
     // Don't overwrite the form while the coach is editing; the profile refreshes every minute.
     if (detailQuery.data && !notesDirty && !editing) {
       setNotes(detailQuery.data.notes);
-      setEditForm({ name: detailQuery.data.name, email: detailQuery.data.email ?? "", goal: detailQuery.data.goal, experienceLevel: detailQuery.data.experienceLevel, daysPerWeek: detailQuery.data.daysPerWeek, equipment: detailQuery.data.equipment, injuriesNotes: detailQuery.data.injuriesNotes, focusLift: detailQuery.data.focusLift === "Key lift" ? "" : detailQuery.data.focusLift });
+      setEditForm({ name: detailQuery.data.name, email: detailQuery.data.email ?? "", whatsappNumber: detailQuery.data.whatsappNumber ? formatWhatsAppNumber(detailQuery.data.whatsappNumber) : "", goal: detailQuery.data.goal, experienceLevel: detailQuery.data.experienceLevel, daysPerWeek: detailQuery.data.daysPerWeek, equipment: detailQuery.data.equipment, injuriesNotes: detailQuery.data.injuriesNotes, focusLift: detailQuery.data.focusLift === "Key lift" ? "" : detailQuery.data.focusLift });
     }
   }, [detailQuery.data, notesDirty, editing]);
 
@@ -251,6 +253,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                   <input className="field mt-1.5" maxLength={key === "injuriesNotes" ? 1000 : key === "email" ? 320 : key === "equipment" ? 255 : key === "focusLift" ? 80 : 160} placeholder={key === "focusLift" ? "e.g. Back squat" : undefined} value={editForm[key]} onChange={event => setEditForm(current => ({ ...current, [key]: event.target.value }))} />
                 </label>
               ))}
+              <WhatsAppField value={editForm.whatsappNumber} onChange={whatsappNumber => setEditForm(current => ({ ...current, whatsappNumber }))} />
               <label><span className="label-caps">Experience</span><select className="field mt-1.5" value={editForm.experienceLevel} onChange={event => setEditForm(current => ({ ...current, experienceLevel: event.target.value }))}>{["Beginner", "Intermediate", "Advanced"].map(level => <option key={level}>{level}</option>)}</select></label>
               <label><span className="label-caps">Days / week</span><select className="field mt-1.5" value={editForm.daysPerWeek} onChange={event => setEditForm(current => ({ ...current, daysPerWeek: Number(event.target.value) }))}>{[1, 2, 3, 4, 5, 6, 7].map(days => <option key={days} value={days}>{days}</option>)}</select></label>
             </div>

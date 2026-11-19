@@ -422,6 +422,7 @@ export function toSummary(row: ClientRow, agg: ClientAggregates): ClientSummary 
     id: row.id,
     name: row.name,
     email: row.email,
+    whatsappNumber: row.whatsappNumber,
     goal: row.goal,
     experienceLevel: row.experienceLevel,
     daysPerWeek: row.daysPerWeek,
@@ -585,6 +586,8 @@ export type ClientInput = {
   equipment: string;
   injuriesNotes: string;
   focusLift?: string;
+  /** International digits, null to remove; undefined leaves it as it is (edits). */
+  whatsappNumber?: string | null;
 };
 
 export async function createClient(coachId: number, input: ClientInput): Promise<number> {
@@ -593,6 +596,7 @@ export async function createClient(coachId: number, input: ClientInput): Promise
     coachId,
     ...input,
     email: input.email.trim() || null,
+    whatsappNumber: input.whatsappNumber ?? null,
     focusLift: input.focusLift?.trim() || "Key lift",
     startWeightKg: 0,
     currentWeightKg: 0,

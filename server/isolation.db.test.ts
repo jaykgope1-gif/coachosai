@@ -136,6 +136,19 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect((await db.listClients(ids.coachA))[0].unreadFlaggedCheckIns).toBe(0);
   });
 
+  it("keeps a client's WhatsApp number private to their coach; edits that leave it out don't wipe it", async () => {
+    const client = { email: "", goal: "Run", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "None", injuriesNotes: "" };
+    const id = await db.createClient(ids.coachA, { ...client, name: "Wa Test", whatsappNumber: "27821234567" });
+    expect((await db.getClientDetail(ids.coachA, id))!.whatsappNumber).toBe("27821234567");
+    await db.updateClient(ids.coachA, id, { ...client, name: "Wa Test", goal: "Run 5 km" });
+    expect((await db.getClientDetail(ids.coachA, id))!.whatsappNumber).toBe("27821234567");
+    await db.updateClient(ids.coachB, id, { ...client, name: "Wa Test", whatsappNumber: "447700900123" });
+    expect((await db.getClientDetail(ids.coachA, id))!.whatsappNumber).toBe("27821234567");
+    await db.updateClient(ids.coachA, id, { ...client, name: "Wa Test", whatsappNumber: null });
+    expect((await db.getClientDetail(ids.coachA, id))!.whatsappNumber).toBeNull();
+    await db.deleteClientCompletely(ids.coachA, id);
+  });
+
   it("saves a program day with no focus (as Add training day leaves it)", async () => {
     const saved = await db.saveProgram({ clientId: ids.clientA, title: "No focus", summary: "", coachNotes: "", status: "draft", days: [{ id: "d", day: "Day 1", focus: "", exercises: [{ id: "e", name: "Row", sets: 3, reps: "10", notes: "" }] }] });
     expect(saved.days[0].focus).toBe("");

@@ -4,7 +4,7 @@ import { needsAttentionToday } from "./attention";
 
 let nextId = 1;
 const client = (over: Partial<ClientSummary>): ClientSummary => ({
-  id: nextId++, name: "Client", email: null, goal: "G", experienceLevel: "Beginner", daysPerWeek: 3,
+  id: nextId++, name: "Client", email: null, whatsappNumber: null, goal: "G", experienceLevel: "Beginner", daysPerWeek: 3,
   status: "on_track", statusReason: "Checked in today", focusLift: "Squat", currentWeightKg: 0,
   lastCheckInAt: new Date().toISOString(), daysSinceCheckIn: 0, weeklyAdherence: 100, awaitingFirstCheckIn: false,
   missedCheckIns: 0, unreadCheckIns: 0, unreadFlaggedCheckIns: 0, lastCheckInFlag: "ok", isSample: false,

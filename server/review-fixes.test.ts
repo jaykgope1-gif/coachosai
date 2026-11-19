@@ -155,3 +155,29 @@ describe("browser caching of built files", async () => {
     expect(cacheControlFor("/app/dist/public/og-image.png")).toBe("no-cache");
   });
 });
+
+describe("client WhatsApp numbers", () => {
+  const base = { name: "Lerato M.", email: "", goal: "5 km", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "Home", injuriesNotes: "" };
+
+  it("stores what the coach typed as international digits", async () => {
+    const create = vi.spyOn(db, "createClient").mockResolvedValue(42);
+    await caller().clients.create({ ...base, whatsappNumber: "082 123 4567" });
+    expect(create).toHaveBeenCalledWith(3, expect.objectContaining({ whatsappNumber: "27821234567" }));
+    await caller().clients.create({ ...base, whatsappNumber: "" });
+    expect(create).toHaveBeenLastCalledWith(3, expect.objectContaining({ whatsappNumber: null }));
+    create.mockRestore();
+  });
+
+  it("refuses a number that can't be right, in plain words", async () => {
+    await expect(caller().clients.create({ ...base, whatsappNumber: "call me" })).rejects.toThrow(/doesn't look right/);
+  });
+
+  it("is never part of what a client's public link returns", async () => {
+    resetLimitsForTests();
+    vi.mocked(db.getClientByToken).mockResolvedValue({ id: 9, coachId: 3, name: "Sam Example", goal: "G", daysPerWeek: 3, whatsappNumber: "27821234567" } as never);
+    const getCoachName = vi.spyOn(db, "getCoachName").mockResolvedValue("Thandi Nkosi");
+    const form = await caller(false).checkIns.form({ token: "token-123456" });
+    expect(JSON.stringify(form)).not.toContain("27821234567");
+    getCoachName.mockRestore();
+  });
+});

@@ -1,6 +1,7 @@
 import { StatusPill } from "@/components/coach/StatusPill";
 import { useCoach } from "@/hooks/useCoach";
 import { EmptyState } from "@/components/EmptyState";
+import { WhatsAppField } from "@/components/coach/WhatsAppField";
 import { ListSkeleton, Skeleton } from "@/components/Skeletons";
 import { ATTENTION_ACTION_LABEL, needsAttentionToday, type AttentionItem } from "@/lib/attention";
 import { AWAITING_FIRST_CHECK_IN, adherenceLabel, averageAdherence, initials, relativeDays } from "@/lib/format";
@@ -207,13 +208,13 @@ export default function Dashboard() {
   const [showAdd, setShowAdd] = useState(false);
   // Email is optional and hidden unless the coach asks for it: the beta needs first names or initials only.
   const [showAddEmail, setShowAddEmail] = useState(false);
-  const [form, setForm] = useState({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
+  const [form, setForm] = useState({ name: "", email: "", whatsappNumber: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
   const createClient = trpc.clients.create.useMutation({
     onSuccess: result => {
       toast.success("Client added.");
       setShowAdd(false);
       setShowAddEmail(false);
-      setForm({ name: "", email: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
+      setForm({ name: "", email: "", whatsappNumber: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
       clientsQuery.refetch();
       navigate(`/clients/${result.id}`);
     },
@@ -353,6 +354,7 @@ export default function Dashboard() {
                   <input id={`add-${key}`} className="field mt-1.5" maxLength={key === "injuriesNotes" ? 1000 : key === "email" ? 320 : key === "equipment" ? 255 : 160} placeholder={placeholder} required={key !== "injuriesNotes" && key !== "email"} value={form[key]} onChange={event => setForm(current => ({ ...current, [key]: event.target.value }))} />
                 </div>
               ))}
+              <WhatsAppField value={form.whatsappNumber} onChange={whatsappNumber => setForm(current => ({ ...current, whatsappNumber }))} />
               <div>
                 <label className="label-caps" htmlFor="add-level">Experience</label>
                 <select id="add-level" className="field mt-1.5" value={form.experienceLevel} onChange={event => setForm(current => ({ ...current, experienceLevel: event.target.value }))}>{["Beginner", "Intermediate", "Advanced"].map(level => <option key={level}>{level}</option>)}</select>

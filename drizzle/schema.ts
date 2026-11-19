@@ -90,6 +90,12 @@ export const clients = mysqlTable("clients", {
   coachId: int("coachId").notNull(),
   name: varchar("name", { length: 160 }).notNull(),
   email: varchar("email", { length: 320 }),
+  /**
+   * Optional WhatsApp number in international form, digits only (e.g.
+   * 27821234567), so "WhatsApp" buttons open this client's chat. Coach-only:
+   * never on public pages and never sent to the AI.
+   */
+  whatsappNumber: varchar("whatsappNumber", { length: 20 }),
   goal: varchar("goal", { length: 160 }).notNull(),
   experienceLevel: varchar("experienceLevel", { length: 40 }).notNull(),
   daysPerWeek: int("daysPerWeek").notNull(),
