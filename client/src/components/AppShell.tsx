@@ -135,7 +135,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Icon className="h-4.5 w-4.5" />
                 <span className="flex-1">{item.label}</span>
                 {item.href === "/check-ins" && unread > 0 && (
-                  <span className="tnum rounded-full bg-danger px-1.5 py-0.5 text-xs font-bold text-white" aria-label={`${unread} unread`}>
+                  <span className="tnum rounded-full bg-danger px-1.5 py-0.5 text-xs font-bold text-lime-foreground" aria-label={`${unread} unread`}>
                     {unread}
                   </span>
                 )}
@@ -231,7 +231,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="relative">
                 <Icon className="h-5 w-5" />
                 {badge > 0 && (
-                  <span className="tnum absolute -top-1.5 -right-3 min-w-5 rounded-full bg-danger px-1 text-center text-xs leading-5 font-bold text-white" aria-hidden="true">
+                  <span className="tnum absolute -top-1.5 -right-3 min-w-5 rounded-full bg-danger px-1 text-center text-xs leading-5 font-bold text-lime-foreground" aria-hidden="true">
                     {badge > 99 ? "99+" : badge}
                   </span>
                 )}

@@ -209,7 +209,7 @@ export default function Account() {
               <button
                 type="submit"
                 disabled={deleteAccount.isPending || confirmText !== "DELETE" || !password}
-                className="flex items-center gap-2 rounded-xl bg-danger px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                className="flex items-center gap-2 rounded-xl bg-danger px-4 py-2 text-sm font-semibold text-lime-foreground disabled:opacity-50"
               >
                 {deleteAccount.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
                 Permanently delete everything
