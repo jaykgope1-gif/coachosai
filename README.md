@@ -9,8 +9,8 @@ coach to review.
 | Screen | Path | What it does |
 | --- | --- | --- |
 | Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. |
-| Dashboard | `/dashboard` | "Needs attention today" (unread flagged check-ins; early signs a client may drop off, with "Send a nudge"), then "Your week with CoachOS" (last 7 days: check-ins handled, problems spotted early, programs built, active clients, estimated time saved), then the roster with On track / Needs attention / At risk. |
-| Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, photos, delete client. |
+| Dashboard | `/dashboard` | "Needs attention today" (unread flagged check-ins; early signs a client may drop off, with "Send a nudge"), then "This week's check-ins" (a reminder round: who hasn't checked in since Monday, each with a ready WhatsApp reminder), then "Your week with CoachOS" (last 7 days: check-ins handled, problems spotted early, programs built, active clients, estimated time saved), then the roster with On track / Needs attention / At risk. |
+| Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, photos, delete client. Right after Add client: "Send their welcome" (one WhatsApp message with both private links). |
 | AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign. |
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried; "Suggest a reply" drafts a WhatsApp reply (friendly, direct or short) to copy or open in WhatsApp (straight into the client's chat when their optional WhatsApp number is saved). |
 | Account settings | `/account` | Change password, log out of all devices, delete account. |

@@ -2,6 +2,7 @@ import { StatusPill } from "@/components/coach/StatusPill";
 import { useCoach } from "@/hooks/useCoach";
 import { EmptyState } from "@/components/EmptyState";
 import { NudgeComposer } from "@/components/coach/NudgeComposer";
+import { ReminderRound } from "@/components/coach/ReminderRound";
 import { WeeklyValueCard } from "@/components/coach/WeeklyValueCard";
 import { WhatsAppField } from "@/components/coach/WhatsAppField";
 import { ListSkeleton, Skeleton } from "@/components/Skeletons";
@@ -227,7 +228,8 @@ export default function Dashboard() {
       setShowAddEmail(false);
       setForm({ name: "", email: "", whatsappNumber: "", goal: "", experienceLevel: "Beginner", daysPerWeek: 3, equipment: "", injuriesNotes: "" });
       clientsQuery.refetch();
-      navigate(`/clients/${result.id}`);
+      // The profile opens with "Send <name> their welcome": their two links in one WhatsApp message.
+      navigate(`/clients/${result.id}?welcome=1`);
     },
     onError: error => toast.error(error.message),
   });
@@ -308,6 +310,8 @@ export default function Dashboard() {
       </header>
 
       <NeedsAttentionToday clients={clients} />
+
+      <ReminderRound clients={clients} />
 
       <WeeklyValueCard driftingClients={clients.filter(client => !client.isSample && client.dropOffSignals.length > 0).length} />
 
