@@ -405,7 +405,7 @@ export default function ProgramBuilder({ clientId }: { clientId?: number }) {
                   />
                 </div>
                 <p className="text-xs text-soft sm:col-span-2">
-                  Sent to the AI: {BETA_DATA_NOTICE.replace(/^Beta: /, "")} The client's name is never sent, so don't type it here.
+                  This brief is sent to the AI (never the client's name), so don't type names here. {BETA_DATA_NOTICE.replace(/^Beta: please use first names or initials only\. /, "")}
                 </p>
               </div>
             </div>
