@@ -1,4 +1,4 @@
-import { BrandMark } from "@/components/AppShell";
+import { BrandMark } from "@/components/Brand";
 import { useCoach } from "@/hooks/useCoach";
 import { trpc } from "@/lib/trpc";
 import { LegalLinks } from "@/components/LegalLinks";

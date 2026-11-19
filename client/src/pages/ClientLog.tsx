@@ -1,4 +1,4 @@
-import { BrandMark } from "@/components/AppShell";
+import { BrandMark } from "@/components/Brand";
 import { LegalLinks } from "@/components/LegalLinks";
 import { PhotoUpload } from "@/components/PhotoUpload";
 import { shortDate } from "@/lib/format";

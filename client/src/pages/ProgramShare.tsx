@@ -1,4 +1,4 @@
-import { BrandMark } from "@/components/AppShell";
+import { BrandMark } from "@/components/Brand";
 import { trpc } from "@/lib/trpc";
 import { useLocation } from "wouter";
 

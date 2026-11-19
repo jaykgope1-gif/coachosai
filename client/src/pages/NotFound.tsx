@@ -1,4 +1,4 @@
-import { BrandMark } from "@/components/AppShell";
+import { BrandMark } from "@/components/Brand";
 import { Link } from "wouter";
 
 export default function NotFound() {

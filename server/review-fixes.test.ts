@@ -141,3 +141,17 @@ describe("roster summary for new clients and unread flags", () => {
     expect(summary.weeklyAdherence).toBe(33);
   });
 });
+
+describe("browser caching of built files", async () => {
+  const { cacheControlFor } = await import("./_core/vite");
+  it("keeps fingerprinted assets for a year", () => {
+    expect(cacheControlFor("/app/dist/public/assets/index-BitnlYWr.js")).toBe("public, max-age=31536000, immutable");
+    expect(cacheControlFor("/app/dist/public/assets/ClientCheckIn-B82ydSa0.js")).toMatch(/immutable/);
+  });
+  it("re-checks the page itself and the icons on every visit, so deploys show at once", () => {
+    expect(cacheControlFor("/app/dist/public/index.html")).toBe("no-cache");
+    expect(cacheControlFor("index.html")).toBe("no-cache");
+    expect(cacheControlFor("/app/dist/public/favicon.svg")).toBe("no-cache");
+    expect(cacheControlFor("/app/dist/public/og-image.png")).toBe("no-cache");
+  });
+});

@@ -1,24 +1,31 @@
 import { Toaster } from "@/components/ui/sonner";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { useCoach } from "@/hooks/useCoach";
-import Account from "@/pages/Account";
-import AdminAiUsage from "@/pages/AdminAiUsage";
-import AdminCoaches from "@/pages/AdminCoaches";
-import AdminFeedback from "@/pages/AdminFeedback";
-import AdminInvites from "@/pages/AdminInvites";
-import CheckIns from "@/pages/CheckIns";
-import ClientCheckIn from "@/pages/ClientCheckIn";
-import ClientLog from "@/pages/ClientLog";
-import ClientProfile from "@/pages/ClientProfile";
-import Dashboard from "@/pages/Dashboard";
-import { PrivacyPage, SupportPage, TermsPage } from "@/pages/Legal";
-import Login from "@/pages/Login";
-import NotFound from "@/pages/NotFound";
-import ProgramBuilder from "@/pages/ProgramBuilder";
-import ProgramShare from "@/pages/ProgramShare";
+import { ClientPageSkeleton, FullPageSkeleton, PageSkeleton } from "@/components/Skeletons";
+import { lazyPage } from "@/lib/lazyPage";
+import { Suspense } from "react";
+
+// Pages load on demand: a client opening a check-in link downloads the form,
+// not the coach's dashboard, charts and admin screens.
+const AppShell = lazyPage(() => import("./components/AppShell").then(module => ({ default: module.AppShell })));
+const Account = lazyPage(() => import("@/pages/Account"));
+const AdminAiUsage = lazyPage(() => import("@/pages/AdminAiUsage"));
+const AdminCoaches = lazyPage(() => import("@/pages/AdminCoaches"));
+const AdminFeedback = lazyPage(() => import("@/pages/AdminFeedback"));
+const AdminInvites = lazyPage(() => import("@/pages/AdminInvites"));
+const CheckIns = lazyPage(() => import("@/pages/CheckIns"));
+const ClientCheckIn = lazyPage(() => import("@/pages/ClientCheckIn"));
+const ClientLog = lazyPage(() => import("@/pages/ClientLog"));
+const ClientProfile = lazyPage(() => import("@/pages/ClientProfile"));
+const Dashboard = lazyPage(() => import("@/pages/Dashboard"));
+const Login = lazyPage(() => import("@/pages/Login"));
+const NotFound = lazyPage(() => import("@/pages/NotFound"));
+const ProgramBuilder = lazyPage(() => import("@/pages/ProgramBuilder"));
+const ProgramShare = lazyPage(() => import("@/pages/ProgramShare"));
+const PrivacyPage = lazyPage(() => import("@/pages/Legal").then(module => ({ default: module.PrivacyPage })));
+const SupportPage = lazyPage(() => import("@/pages/Legal").then(module => ({ default: module.SupportPage })));
+const TermsPage = lazyPage(() => import("@/pages/Legal").then(module => ({ default: module.TermsPage })));
 import { useEffect } from "react";
 import { Route, Switch, useLocation } from "wouter";
-import { AppShell } from "./components/AppShell";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 
@@ -53,15 +60,15 @@ function Protected({ children }: { children: React.ReactNode }) {
   if (!loading && !coach && error) {
     return <ConnectionProblem message={error.message} onRetry={() => void refresh()} />;
   }
-  if (loading) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-lime" />
-      </div>
-    );
-  }
+  if (loading) return <FullPageSkeleton />;
   if (!coach) return null;
-  return <AppShell>{children}</AppShell>;
+  return (
+    <Suspense fallback={<FullPageSkeleton />}>
+      <AppShell>
+        <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+      </AppShell>
+    </Suspense>
+  );
 }
 
 function Root() {
@@ -77,11 +84,7 @@ function Root() {
     return <ConnectionProblem message={error.message} onRetry={() => void refresh()} />;
   }
 
-  return (
-    <div className="flex min-h-dvh items-center justify-center">
-      <div className="h-8 w-8 animate-spin rounded-full border-2 border-white/15 border-t-lime" />
-    </div>
-  );
+  return <FullPageSkeleton />;
 }
 
 function Router() {
@@ -167,10 +170,10 @@ function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider defaultTheme="dark">
-        <TooltipProvider>
-          <Toaster position="top-center" />
+        <Toaster position="top-center" />
+        <Suspense fallback={<ClientPageSkeleton />}>
           <Router />
-        </TooltipProvider>
+        </Suspense>
       </ThemeProvider>
     </ErrorBoundary>
   );

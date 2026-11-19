@@ -1,4 +1,4 @@
-import { BrandMark } from "@/components/AppShell";
+import { BrandMark } from "@/components/Brand";
 import { LegalLinks } from "@/components/LegalLinks";
 import { LEGAL_LAST_UPDATED, SUPPORT_EMAIL } from "@shared/const";
 import { Link } from "wouter";
