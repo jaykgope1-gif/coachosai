@@ -8,7 +8,8 @@ Set up on 19 November 2026 (DigitalOcean, following DEPLOY.md).
 | Health check | https://coachos-etazs.ondigitalocean.app/api/health → `{"status":"ok","database":"ok"}` |
 | App | App Platform app `coachos` (id `b267e558-76e0-481d-bca4-67595a9eb012`), region London, 1 container, 1 GB RAM, ~$12/month, deploys on every push to `main` |
 | Database | Managed MySQL 8.4 `coachos-db` (id `813f7a86-e95c-4c64-925e-6e54c5c32bbc`), London, 1 GB, ~$15/month; database `coachos`, user `coachos_app` |
-| Backups | Automatic daily (scheduled 11:25 UTC); first backup taken at creation |
+| Backups | Automatic daily (11:25 UTC), kept 7 days, point-in-time restore within those 7 days (DigitalOcean docs). **Destroying the `coachos-db` cluster also destroys its backups.** |
+| Test restore | 19 Nov 2026: point-in-time restore into a temporary cluster; coaches, invites, clients and migrations matched the live database exactly; temporary cluster deleted. Repeat every few months. |
 | Database access | Trusted sources: only the `coachos` app |
 | Uptime check | DigitalOcean uptime check `coachos-health` on `/api/health` (id `3ba50971-77dd-4a4f-9227-d25fd7650c0e`) |
 | Uptime alerts | Down for 2 minutes, and SSL certificate expiring within 30 days, emailed to the DigitalOcean account email |
@@ -21,5 +22,6 @@ Set up on 19 November 2026 (DigitalOcean, following DEPLOY.md).
 - [x] Founder account created and made admin.
 - [x] TRUST_PROXY checked on the live app (set to 2).
 - [x] Uptime alerts added.
-- [ ] Terms/Privacy review and the [bracketed] items; Gemini paid tier decision.
-- [ ] One test restore (DEPLOY.md section 4) before inviting real coaches.
+- [x] Terms/Privacy details filled in: operator Boipelo Kgope (South Africa), free Gemini tier stated, reply within 2 working days, backups kept 7 days.
+- [ ] Lawyer review of the remaining brackets: legal basis for health information and users' rights (POPIA), notice terms, liability.
+- [x] Test restore done (19 Nov).

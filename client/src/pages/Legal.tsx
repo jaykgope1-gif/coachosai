@@ -116,8 +116,7 @@ export function PrivacyPage() {
         <p>
           Data is stored in a managed MySQL database operated for us by DigitalOcean in London, United Kingdom. Encrypted
           connections are used between the app and the database, and only the app is allowed to connect to it. DigitalOcean
-          takes an automatic backup every day, stored with the database in the same region and kept for [number of days, to
-          confirm with DigitalOcean]. Progress photos are switched off during the beta, so no photo storage is used.
+          takes an automatic backup every day, stored with the database in the same region and kept for 7 days. Progress photos are switched off during the beta, so no photo storage is used.
         </p>
       </section>
 
@@ -127,7 +126,7 @@ export function PrivacyPage() {
           <li>A coach can permanently delete a client, which removes their check-ins, programs, notes, training logs and photos.</li>
           <li>A coach can permanently delete their own account and everything in it from Account settings.</li>
           <li>Clients who want their data removed can ask their coach, or contact us at <Mail />.</li>
-          <li>Deleted data may remain in backups for up to [number] days before it is overwritten.</li>
+          <li>Deleted data may remain in backups for up to 7 days before it is removed.</li>
         </ul>
       </section>
 
