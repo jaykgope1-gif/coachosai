@@ -131,7 +131,7 @@ export function PhotoUpload({
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-lime" checked={adult} onChange={event => setAdult(event.target.checked)} />
             <span>{PHOTO_AGE_TEXT}</span>
           </label>
-          <p className="mt-2 text-[11px] text-soft">Location and other hidden details are removed from your photos before they're stored.</p>
+          <p className="mt-2 text-xs text-soft">Location and other hidden details are removed from your photos before they're stored.</p>
           {error && <p className="mt-3 rounded-xl border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
           <button
             type="submit"

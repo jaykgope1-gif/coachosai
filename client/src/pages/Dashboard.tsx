@@ -80,7 +80,7 @@ function RosterRow({ client }: { client: ClientSummary }) {
         <span className="flex items-center gap-2">
           <span className="truncate text-sm font-semibold">{client.name}</span>
           {client.unreadCheckIns > 0 && (
-            <span className="rounded-full bg-lime-soft px-1.5 py-px text-[10px] font-bold text-lime">
+            <span className="rounded-full bg-lime-soft px-1.5 py-px text-xs font-bold text-lime">
               {client.unreadCheckIns} new
             </span>
           )}
@@ -91,7 +91,7 @@ function RosterRow({ client }: { client: ClientSummary }) {
       </span>
       <span className="hidden shrink-0 text-right sm:block">
         <span className="tnum block text-sm font-semibold">{client.weeklyAdherence}%</span>
-        <span className="block text-[11px] text-soft">adherence</span>
+        <span className="block text-xs text-soft">adherence</span>
       </span>
       <span className="hidden w-24 shrink-0 text-right text-xs text-soft md:block">
         {relativeDays(client.lastCheckInAt)}
@@ -154,7 +154,7 @@ function FirstSteps({ clients }: { clients: ClientSummary[] }) {
           <li key={step.title} className="flex gap-3">
             <span
               className={cn(
-                "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
+                "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold",
                 step.done ? "bg-lime text-lime-foreground" : "border border-border text-soft"
               )}
               aria-label={step.done ? "Done" : `Step ${index + 1}`}
@@ -259,8 +259,8 @@ export default function Dashboard() {
           <span>Good to see you, {firstName}.</span>
           {clients.some(client => client.isSample) && (
             <>
-              <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold">Sample data</span>
-              <span className="text-[11px]">Example clients for the beta — not real people or results.</span>
+              <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold">Sample data</span>
+              <span className="text-xs">Example clients for the beta — not real people or results.</span>
             </>
           )}
         </p>

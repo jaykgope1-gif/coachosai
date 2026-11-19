@@ -88,14 +88,14 @@ export function ProgressChart({
             <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
             <XAxis
               dataKey="label"
-              tick={{ fill: "#A0A7B8", fontSize: 11 }}
+              tick={{ fill: "#B4BBCB", fontSize: 12 }}
               axisLine={false}
               tickLine={false}
               tickFormatter={value => String(value).replace("Week ", "W")}
             />
             <YAxis
               domain={["dataMin - 2", "dataMax + 2"]}
-              tick={{ fill: "#A0A7B8", fontSize: 11 }}
+              tick={{ fill: "#B4BBCB", fontSize: 12 }}
               axisLine={false}
               tickLine={false}
               width={48}
@@ -108,7 +108,7 @@ export function ProgressChart({
                 color: "#FFFFFF",
                 fontSize: 12,
               }}
-              labelStyle={{ color: "#A0A7B8" }}
+              labelStyle={{ color: "#B4BBCB" }}
               formatter={value => [`${value} kg`, isLift ? focusLift : "Body weight"]}
             />
             <Area

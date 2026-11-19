@@ -32,7 +32,7 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
         </span>
         <span className="text-[13px] font-medium text-soft">AI</span>
         {!compact && (
-          <span className="rounded-full border border-lime/35 px-1.5 py-px text-[10px] font-semibold tracking-wide text-lime">
+          <span className="rounded-full border border-lime/35 px-1.5 py-px text-xs font-semibold tracking-wide text-lime">
             BETA
           </span>
         )}

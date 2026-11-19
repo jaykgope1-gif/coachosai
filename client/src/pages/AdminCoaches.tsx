@@ -83,7 +83,7 @@ export default function AdminCoaches() {
               <li key={coach.id} className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">
-                    {coach.name} {coach.isAdmin && <span className="ml-1 text-[11px] font-semibold text-lime">admin</span>}
+                    {coach.name} {coach.isAdmin && <span className="ml-1 text-xs font-semibold text-lime">admin</span>}
                   </div>
                   <div className="truncate text-xs text-soft">
                     {coach.email} · last signed in {relativeDays(new Date(coach.lastSignedIn).toISOString()).toLowerCase()}

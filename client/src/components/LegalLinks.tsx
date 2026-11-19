@@ -3,7 +3,7 @@ import { Link } from "wouter";
 /** Terms, Privacy and Support links for page footers. */
 export function LegalLinks({ className = "" }: { className?: string }) {
   return (
-    <nav className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-soft ${className}`} aria-label="Legal and support">
+    <nav className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-soft ${className}`} aria-label="Legal and support">
       <Link href="/terms" className="hover:text-foreground">
         Terms
       </Link>

@@ -28,7 +28,7 @@ function StepHeading({
 }) {
   return (
     <div className="flex items-baseline gap-3">
-      <span className="tnum flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-lime-soft text-[11px] font-bold text-lime">
+      <span className="tnum flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-lime-soft text-xs font-bold text-lime">
         {step}
       </span>
       <div>

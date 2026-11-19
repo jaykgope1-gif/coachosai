@@ -444,7 +444,7 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                       <div className="tnum text-sm font-semibold">
                         {session.volumeKg.toLocaleString()} kg
                       </div>
-                      <div className="text-[11px] text-soft">
+                      <div className="text-xs text-soft">
                         {shortDate(session.performedAt)}
                         {session.status === "missed" ? " · missed" : ""}
                       </div>
@@ -474,15 +474,15 @@ export default function ClientProfile({ clientId }: { clientId: number }) {
                         {relativeDays(checkIn.submittedAt)}
                       </span>
                       {checkIn.summaryPending ? (
-                        <span className="rounded-full bg-warn/12 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                        <span className="rounded-full bg-warn/12 px-2 py-0.5 text-xs font-semibold text-warn">
                           Summary pending
                         </span>
                       ) : checkIn.flag === "attention" ? (
-                        <span className="rounded-full bg-warn/12 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                        <span className="rounded-full bg-warn/12 px-2 py-0.5 text-xs font-semibold text-warn">
                           {flagLabel(checkIn.flag)}
                         </span>
                       ) : (
-                        <span className="rounded-full bg-lime-soft px-2 py-0.5 text-[11px] font-semibold text-lime">
+                        <span className="rounded-full bg-lime-soft px-2 py-0.5 text-xs font-semibold text-lime">
                           {flagLabel(checkIn.flag)}
                         </span>
                       )}

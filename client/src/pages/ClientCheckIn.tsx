@@ -40,7 +40,7 @@ function Scale({
           </button>
         ))}
       </div>
-      <div className="mt-1.5 flex justify-between text-[11px] text-soft">
+      <div className="mt-1.5 flex justify-between text-xs text-soft">
         <span>{lowLabel}</span>
         <span>{highLabel}</span>
       </div>
@@ -309,8 +309,8 @@ export default function ClientCheckIn({ token }: { token: string }) {
           className="absolute -left-[9999px] h-px w-px opacity-0"
           aria-hidden="true"
         />
-        <p className="-mt-3 text-center text-[11px] text-soft">Your coach will see these answers. This is a beta product.</p>
-        <p className="pb-6 text-center text-[11px] text-soft">
+        <p className="-mt-3 text-center text-xs text-soft">Your coach will see these answers. This is a beta product.</p>
+        <p className="pb-6 text-center text-xs text-soft">
           CoachOS AI (Beta) · your coach reads a short AI summary of this, never a robot reply.
         </p>
         <LegalLinks className="pb-6" />

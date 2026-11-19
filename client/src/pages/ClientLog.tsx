@@ -194,7 +194,7 @@ export default function ClientLog({ token }: { token: string }) {
             Save
           </button>
         </div>
-        <p className="mt-2 text-[11px] text-soft">One entry per day: saving again the same day replaces it.</p>
+        <p className="mt-2 text-xs text-soft">One entry per day: saving again the same day replaces it.</p>
       </form>
 
       <form className="card-surface mt-4 p-4" onSubmit={submitLift}>
@@ -240,7 +240,7 @@ export default function ClientLog({ token }: { token: string }) {
           <label className="col-span-2">
             <span className="label-caps">Note (optional)</span>
             <input maxLength={200} className="field mt-1.5" placeholder="e.g. last set was a grind" value={liftForm.note} onChange={event => setLiftField("note", event.target.value)} />
-            <span className="mt-1.5 block text-[11px] text-soft">{NOTE_REMINDER}</span>
+            <span className="mt-1.5 block text-xs text-soft">{NOTE_REMINDER}</span>
           </label>
         </div>
         <div className="mt-4 flex gap-2">
@@ -323,7 +323,7 @@ export default function ClientLog({ token }: { token: string }) {
           Weekly check-in →
         </Link>
       </p>
-      <p className="mt-3 text-center text-[11px] text-soft">CoachOS AI (Beta) · only you and your coach see this log.</p>
+      <p className="mt-3 text-center text-xs text-soft">CoachOS AI (Beta) · only you and your coach see this log.</p>
       <LegalLinks className="mt-3 pb-6" />
     </div>
   );

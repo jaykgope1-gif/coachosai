@@ -78,7 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Icon className="h-4.5 w-4.5" />
                 <span className="flex-1">{item.label}</span>
                 {item.href === "/check-ins" && unread > 0 && (
-                  <span className="tnum rounded-full bg-danger px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  <span className="tnum rounded-full bg-danger px-1.5 py-0.5 text-xs font-bold text-white">
                     {unread}
                   </span>
                 )}
@@ -108,7 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{coach?.name}</span>
-              <span className="block truncate text-[11px] text-soft">{coach?.email}</span>
+              <span className="block truncate text-xs text-soft">{coach?.email}</span>
             </span>
           </div>
           <button
@@ -119,10 +119,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <LogOut className="h-3.5 w-3.5" />
             Log out
           </button>
-          <button type="button" onClick={() => setFeedbackOpen(true)} className="mt-2 flex w-full items-center justify-center gap-1.5 text-[11px] font-semibold text-soft transition-colors hover:text-lime">
+          <button type="button" onClick={() => setFeedbackOpen(true)} className="mt-2 flex w-full items-center justify-center gap-1.5 text-xs font-semibold text-soft transition-colors hover:text-lime">
             <MessageSquare className="h-3 w-3" /> Send feedback
           </button>
-          <Link href="/account" className="mt-1.5 block text-center text-[11px] font-semibold text-soft transition-colors hover:text-lime">
+          <Link href="/account" className="mt-1.5 block text-center text-xs font-semibold text-soft transition-colors hover:text-lime">
             Account settings
           </Link>
         </div>
@@ -163,7 +163,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               key={item.href}
               href={item.href}
               className={cn(
-                "relative flex flex-col items-center gap-1 py-2.5 text-[11px] font-semibold transition-colors",
+                "relative flex flex-col items-center gap-1 py-2.5 text-xs font-semibold transition-colors",
                 active ? "text-lime" : "text-soft"
               )}
             >

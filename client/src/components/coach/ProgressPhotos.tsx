@@ -42,7 +42,7 @@ function PrivateImage({ src, alt, className }: { src: string; alt: string; class
 
 function Missing({ label }: { label: string }) {
   return (
-    <div className="flex aspect-[3/4] w-full items-center justify-center rounded-xl border border-dashed border-border text-[11px] text-soft">
+    <div className="flex aspect-[3/4] w-full items-center justify-center rounded-xl border border-dashed border-border text-xs text-soft">
       No {label.toLowerCase()}
     </div>
   );
@@ -158,7 +158,7 @@ export function ProgressPhotos({ clientId }: { clientId: number }) {
                           ) : (
                             <Missing label={POSE_LABEL[pose]} />
                           )}
-                          <div className="mt-1 text-center text-[11px] text-soft">{POSE_LABEL[pose]}</div>
+                          <div className="mt-1 text-center text-xs text-soft">{POSE_LABEL[pose]}</div>
                         </div>
                       );
                     })}

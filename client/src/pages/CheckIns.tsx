@@ -80,25 +80,25 @@ function InboxItem({ checkIn }: { checkIn: CheckInRecord }) {
           {shortDate(checkIn.submittedAt)} · {relativeDays(checkIn.submittedAt)}
         </span>
         {checkIn.summaryPending ? (
-          <span className="rounded-full bg-warn/12 px-2 py-0.5 text-[11px] font-semibold text-warn">
+          <span className="rounded-full bg-warn/12 px-2 py-0.5 text-xs font-semibold text-warn">
             Summary pending
           </span>
         ) : checkIn.flag === "attention" ? (
-          <span className="rounded-full bg-warn/12 px-2 py-0.5 text-[11px] font-semibold text-warn">
+          <span className="rounded-full bg-warn/12 px-2 py-0.5 text-xs font-semibold text-warn">
             Needs a look
           </span>
         ) : (
-          <span className="rounded-full bg-lime-soft px-2 py-0.5 text-[11px] font-semibold text-lime">
+          <span className="rounded-full bg-lime-soft px-2 py-0.5 text-xs font-semibold text-lime">
             All good
           </span>
         )}
         {checkIn.source === "form" && (
-          <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold text-soft">
+          <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold text-soft">
             From the client form
           </span>
         )}
         {!checkIn.isRead && (
-          <span className="rounded-full bg-danger/15 px-2 py-0.5 text-[11px] font-semibold text-danger">
+          <span className="rounded-full bg-danger/15 px-2 py-0.5 text-xs font-semibold text-danger">
             New
           </span>
         )}
