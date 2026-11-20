@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { CHECKIN_TEXT_MAX, SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
 import { PROGRAM_LIMITS } from "@shared/programRules";
 import { parseWhatsAppNumber } from "@shared/whatsapp";
+import { DISAPPOINTMENT, PRICING_SURVEY_AFTER_DAYS, PRICING_SURVEY_PAGE, PRICING_SURVEY_PRICE, WOULD_PAY, formatSurveyMessage } from "@shared/beta";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -425,6 +426,9 @@ export const appRouter = router({
         .mutation(async ({ input }) => ({ revoked: await db.revokeBetaInvite(input.code) })),
     }),
     feedback: adminProcedure.query(() => db.listFeedback()),
+
+    /** Beta activity: who's active, slowing down or not started, and their pricing-survey answer. */
+    activity: adminProcedure.query(() => db.coachActivity()),
 
     /**
      * Daily AI requests and tokens for the last 30 days, with a cost estimate
@@ -994,6 +998,40 @@ export const appRouter = router({
         // Hidden at once; files are removed now, or on the next retry if storage is unreachable.
         await processPhotoDeletions().catch(() => undefined);
         return { deleted: true } as const;
+      }),
+  }),
+
+  /** "Would you pay?": asked once, after a coach has had time to get value. Answers land in feedback. */
+  survey: router({
+    status: protectedProcedure.query(async ({ ctx }) => {
+      const daysSinceJoining = (Date.now() - new Date(ctx.coach.createdAt).getTime()) / (24 * 60 * 60 * 1000);
+      const show =
+        !ctx.coach.isAdmin &&
+        daysSinceJoining >= PRICING_SURVEY_AFTER_DAYS &&
+        !(await db.hasAnsweredSurvey(ctx.coach.id, PRICING_SURVEY_PAGE));
+      return { show, price: PRICING_SURVEY_PRICE };
+    }),
+
+    submit: protectedProcedure
+      .input(
+        z.object({
+          disappointment: z.enum(DISAPPOINTMENT),
+          wouldPay: z.enum(WOULD_PAY),
+          whatWouldMakeItYes: z.string().max(1000).default(""),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        limited("feedback", null, ctx.coach.id);
+        // A second tap or another device doesn't add a second answer.
+        if (await db.hasAnsweredSurvey(ctx.coach.id, PRICING_SURVEY_PAGE)) return { saved: true } as const;
+        await db.createFeedback({
+          coachId: ctx.coach.id,
+          page: PRICING_SURVEY_PAGE,
+          message: formatSurveyMessage(input),
+          rating: null,
+          device: "pricing survey",
+        });
+        return { saved: true } as const;
       }),
   }),
 
