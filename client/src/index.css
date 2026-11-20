@@ -47,8 +47,13 @@
 
 /*
  * CoachOS AI runs on a single, deliberate palette: deep navy #0B1020 for the
- * body, #FFFFFF for facts, soft grey #B4BBCB for secondary text and electric
- * lime #C6FF3D reserved for action and liveness.
+ * body, #FFFFFF for facts, soft grey #B4BBCB for secondary text and a calm
+ * periwinkle accent #9DB4FF reserved for action and progress.
+ *
+ * The accent is --brand-lime (and Tailwind's lime-* classes) for historical
+ * reasons: the brand started as electric lime. Change the colour here and in
+ * shared/brand.ts (BRAND_ACCENT) together, then run `pnpm brand:assets`;
+ * a test checks they match.
  *
  * Contrast (WCAG AA needs 4.5:1 for text): soft grey is 6.1:1 or better on
  * every surface (8.9:1 on cards), placeholders 5.7:1, danger red 4.6:1 or better.
@@ -58,8 +63,8 @@
   --radius: 1rem;
 
   --brand-ink: #0b1020;
-  --brand-lime: #c6ff3d;
-  --brand-lime-soft: rgba(198, 255, 61, 0.14);
+  --brand-lime: #9db4ff;
+  --brand-lime-soft: color-mix(in srgb, var(--brand-lime) 14%, transparent);
   --brand-soft: #b4bbcb;
   --brand-soft-light: #d6dbe6;
   --brand-warn: #ffc46b;
@@ -71,7 +76,7 @@
   --card-foreground: #ffffff;
   --popover: #131b31;
   --popover-foreground: #ffffff;
-  --primary: #c6ff3d;
+  --primary: var(--brand-lime);
   --primary-foreground: #0b1020;
   --secondary: #1b2440;
   --secondary-foreground: #e8ecf5;
@@ -83,8 +88,8 @@
   --destructive-foreground: #0b1020;
   --border: rgba(255, 255, 255, 0.09);
   --input: rgba(255, 255, 255, 0.12);
-  --ring: #c6ff3d;
-  --chart-1: #c6ff3d;
+  --ring: var(--brand-lime);
+  --chart-1: var(--brand-lime);
   --chart-2: #6ea8ff;
   --chart-3: #ffc46b;
   --chart-4: #ff7a68;
@@ -123,7 +128,7 @@
     @apply cursor-pointer;
   }
   ::selection {
-    background: rgba(198, 255, 61, 0.28);
+    background: color-mix(in srgb, var(--brand-lime) 28%, transparent);
   }
 }
 
@@ -149,12 +154,12 @@
     }
   }
 
-  /* Signature motif: the lime pulse rule that marks a live, actioned section. */
+  /* Signature motif: the accent pulse rule that marks a live, actioned section. */
   .pulse-rule {
     height: 2px;
     width: 2.25rem;
     border-radius: 999px;
-    background: linear-gradient(90deg, var(--brand-lime), rgba(198, 255, 61, 0.15));
+    background: linear-gradient(90deg, var(--brand-lime), color-mix(in srgb, var(--brand-lime) 15%, transparent));
   }
 
   .card-surface {
@@ -193,8 +198,8 @@
   }
   .field:focus {
     outline: none;
-    border-color: rgba(198, 255, 61, 0.55);
-    box-shadow: 0 0 0 3px rgba(198, 255, 61, 0.12);
+    border-color: color-mix(in srgb, var(--brand-lime) 55%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-lime) 12%, transparent);
   }
   /* At least 44 × 44px to tap on touch screens (Apple and WCAG guidance). */
   @media (pointer: coarse), (max-width: 1023px) {
@@ -241,7 +246,7 @@
     background-image: linear-gradient(
       90deg,
       rgba(255, 255, 255, 0.04) 0%,
-      rgba(198, 255, 61, 0.16) 50%,
+      color-mix(in srgb, var(--brand-lime) 16%, transparent) 50%,
       rgba(255, 255, 255, 0.04) 100%
     );
     background-size: 420px 100%;
@@ -261,7 +266,7 @@
   .program-share { max-width: none; padding: 0; }
   .program-share .card-surface { background: white; border-color: #d1d5db; break-inside: avoid; }
   .program-share .text-soft, .program-share .text-soft-light { color: #4b5563 !important; }
-  .program-share .text-lime { color: #3f6212 !important; }
+  .program-share .text-lime { color: #2f4aa8 !important; }
   .program-share .bg-lime-soft, .program-share .bg-white\/3, .program-share .bg-white\/4 { background: #f3f4f6 !important; }
   .program-share .border-border { border-color: #d1d5db !important; }
 }

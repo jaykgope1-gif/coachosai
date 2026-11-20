@@ -7,7 +7,7 @@
 - [x] **AI Program Builder**: the coach picks a client, clicks Generate and a real AI model produces a draft; every exercise, set and rep is editable; the coach can save and assign it. AI drafts, the coach has final say.
 - [x] **Check-ins**: an inbox of check-ins with live AI-generated summaries and flags, plus a shareable five-question public form that feeds the inbox.
 - [x] **Login / Sign up**: email + password with a one-click demo account.
-- [x] **Design and responsiveness**: dark navy, white text, electric lime, soft grey, Inter, rounded cards and responsive laptop/phone layouts; header reads "CoachOS AI (Beta)".
+- [x] **Design and responsiveness**: dark navy, white text, periwinkle accent (was electric lime until Nov 2026), soft grey, Inter, rounded cards and responsive laptop/phone layouts; header reads "CoachOS AI (Beta)".
 - [x] **Scope discipline**: no payments, billing, nutrition, messaging, native apps, video, integrations, admin panels, teams or extra settings pages.
 - [x] **No dead buttons and no placeholder text**: controls perform their intended action and there is no lorem ipsum.
 

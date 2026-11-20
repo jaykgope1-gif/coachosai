@@ -8,7 +8,7 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import { BRAND_LIME, BRAND_NAVY, BRAND_TAGLINE, markSvg } from "../shared/brand";
+import { BRAND_ACCENT, BRAND_NAVY, BRAND_TAGLINE, markSvg } from "../shared/brand";
 
 const PUBLIC_DIR = path.resolve(import.meta.dirname, "..", "client", "public");
 
@@ -21,16 +21,16 @@ function ogImageSvg(): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
   <defs>
     <radialGradient id="glow" cx="0.92" cy="0.05" r="0.75">
-      <stop offset="0" stop-color="${BRAND_LIME}" stop-opacity="0.20"/>
-      <stop offset="1" stop-color="${BRAND_LIME}" stop-opacity="0"/>
+      <stop offset="0" stop-color="${BRAND_ACCENT}" stop-opacity="0.20"/>
+      <stop offset="1" stop-color="${BRAND_ACCENT}" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="1200" height="630" fill="${BRAND_NAVY}"/>
   <rect width="1200" height="630" fill="url(#glow)"/>
   ${mark}
-  <text x="300" y="232" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="92" font-weight="700" fill="#FFFFFF" letter-spacing="-2">CoachOS <tspan fill="${BRAND_LIME}">AI</tspan></text>
+  <text x="300" y="232" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="92" font-weight="700" fill="#FFFFFF" letter-spacing="-2">CoachOS <tspan fill="${BRAND_ACCENT}">AI</tspan></text>
   <text x="302" y="300" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="40" font-weight="500" fill="#D6DBE6">${BRAND_TAGLINE}</text>
-  <rect x="96" y="420" width="72" height="6" rx="3" fill="${BRAND_LIME}"/>
+  <rect x="96" y="420" width="72" height="6" rx="3" fill="${BRAND_ACCENT}"/>
   <text x="96" y="490" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="30" font-weight="500" fill="#B4BBCB">Programs, check-ins and client progress for fitness coaches.</text>
 </svg>`;
 }
