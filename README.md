@@ -112,7 +112,8 @@ Admin → AI usage.
 - Sign-up requires a valid, single-use invite; signing up with an existing email doesn't use it.
 - Sessions last 7 days. "Log out" ends that session on the server; password change, founder reset
   and "Log out of all devices" end every session. Logins are limited per IP (10 per 15 minutes)
-  and per account (20 per hour).
+  and per account (20 wrong passwords an hour). A locked account still opens on devices the coach has
+  logged in from before (a signed "known device" cookie), so a stranger's guesses can't lock them out.
 - Public check-ins are saved and answered at once; the AI summary is written in the background, so
   an AI outage never loses answers or keeps the client waiting. Identical answers sent again within
   30 minutes are ignored. The client's form keeps unsent answers on their phone.
