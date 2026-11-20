@@ -218,4 +218,33 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(b).toMatchObject({ clients: 1, checkInsTotal: 0, status: "not_started", survey: { disappointment: "Somewhat disappointed", wouldPay: "Maybe", whatWouldMakeItYes: "Payments" } });
     expect(JSON.stringify(all)).not.toMatch(/Alice|Bob|passwordHash/);
   });
+
+  it("keeps one access request per email, and deletes it with the coach's account", async () => {
+    const stamp = Date.now();
+    const email = `Request-${stamp}@Example.test`;
+    const ask = { name: "Req Coach", email, whatsappNumber: null, coachingType: "Online coach", clientCount: "1–10" };
+    await db.saveAccessRequest(ask);
+    await db.saveAccessRequest({ ...ask, name: "Req Coach Again", whatsappNumber: "27821234567", clientCount: "11–25" });
+    const mine = (await db.listAccessRequests()).filter(r => r.email === email.toLowerCase());
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ name: "Req Coach Again", whatsappNumber: "27821234567", clientCount: "11–25", status: "new", inviteCode: null });
+
+    // Invited stays invited if they ask again; dismissed comes back as new.
+    expect(await db.setAccessRequestStatus(mine[0].id, "invited", "COACHOS-TESTCODE")).toBe(true);
+    await db.saveAccessRequest(ask);
+    expect(await db.getAccessRequest(mine[0].id)).toMatchObject({ status: "invited", inviteCode: "COACHOS-TESTCODE" });
+    await db.setAccessRequestStatus(mine[0].id, "dismissed");
+    await db.saveAccessRequest(ask);
+    expect((await db.getAccessRequest(mine[0].id))?.status).toBe("new");
+
+    // The coach signs up with that email and later deletes their account.
+    const coachId = (await db.createCoach({ email: email.toLowerCase(), name: "Req Coach", passwordHash: "x" })).id;
+    await db.deleteCoachCompletely(coachId);
+    expect(await db.getAccessRequest(mine[0].id)).toBeNull();
+
+    await db.saveAccessRequest({ ...ask, email: `other-${stamp}@example.test` });
+    const other = (await db.listAccessRequests()).find(r => r.email === `other-${stamp}@example.test`)!;
+    expect(await db.deleteAccessRequest(other.id)).toBe(true);
+    expect(await db.deleteAccessRequest(other.id)).toBe(false);
+  });
 });

@@ -2,10 +2,12 @@ import { randomBytes } from "node:crypto";
 import { CHECKIN_TEXT_MAX, SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
 import { PROGRAM_LIMITS } from "@shared/programRules";
 import { parseWhatsAppNumber } from "@shared/whatsapp";
+import { CLIENT_COUNTS, COACHING_TYPES } from "@shared/access";
 import { DISAPPOINTMENT, PRICING_SURVEY_AFTER_DAYS, PRICING_SURVEY_PAGE, PRICING_SURVEY_PRICE, WOULD_PAY, formatSurveyMessage } from "@shared/beta";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
+import { sendAlert } from "./_core/errorLog";
 import {
   createSessionToken,
   hashPassword,
@@ -379,6 +381,50 @@ export const appRouter = router({
       }),
   }),
 
+  /** The public landing page's "Request beta access" form. */
+  access: router({
+    request: publicProcedure
+      .input(
+        z.object({
+          name: z.string().trim().min(2, "Please enter your name.").max(160),
+          email: z.string().trim().email("Please enter a valid email address.").max(320),
+          whatsappNumber: z
+            .string()
+            .max(40)
+            .optional()
+            .transform((value, ctx) => {
+              if (!value?.trim()) return null;
+              const parsed = parseWhatsAppNumber(value);
+              if (!parsed.ok) {
+                ctx.addIssue({ code: "custom", message: parsed.message });
+                return z.NEVER;
+              }
+              return parsed.number;
+            }),
+          coachingType: z.enum(COACHING_TYPES),
+          clientCount: z.enum(CLIENT_COUNTS),
+          consent: z.literal(true, { error: "Please tick the box so we may contact you." }),
+          /** Hidden field people never see; bots that fill it are thanked and ignored. */
+          website: z.string().max(200).optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        limited("accessRequest", ctx.req);
+        if (input.website?.trim()) return { received: true } as const;
+        await db.saveAccessRequest({
+          name: input.name,
+          email: input.email,
+          whatsappNumber: input.whatsappNumber,
+          coachingType: input.coachingType,
+          clientCount: input.clientCount,
+        });
+        // No personal details in the alert: the founder reads them in the admin area.
+        void sendAlert("access-request", "New beta access request. See Admin → Access requests.");
+        // The same answer whether the email was new or asked before.
+        return { received: true } as const;
+      }),
+  }),
+
   feedback: router({
     create: protectedProcedure
       .input(
@@ -426,6 +472,25 @@ export const appRouter = router({
         .mutation(async ({ input }) => ({ revoked: await db.revokeBetaInvite(input.code) })),
     }),
     feedback: adminProcedure.query(() => db.listFeedback()),
+
+    /** Coaches who asked for access on the landing page. "Invite" makes a single-use code for them. */
+    accessRequests: router({
+      list: adminProcedure.query(() => db.listAccessRequests()),
+      invite: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input }) => {
+        const request = await db.getAccessRequest(input.id);
+        if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "That request no longer exists." });
+        if (request.status === "invited" && request.inviteCode) return { code: request.inviteCode, created: false };
+        const invite = await db.createBetaInvite({ code: makeInviteCode(), label: request.name.slice(0, 160), maxUses: 1 });
+        await db.setAccessRequestStatus(request.id, "invited", invite.code);
+        return { code: invite.code, created: true };
+      }),
+      dismiss: adminProcedure
+        .input(z.object({ id: z.number().int().positive() }))
+        .mutation(async ({ input }) => ({ dismissed: await db.setAccessRequestStatus(input.id, "dismissed") })),
+      delete: adminProcedure
+        .input(z.object({ id: z.number().int().positive() }))
+        .mutation(async ({ input }) => ({ deleted: await db.deleteAccessRequest(input.id) })),
+    }),
 
     /** Beta activity: who's active, slowing down or not started, and their pricing-survey answer. */
     activity: adminProcedure.query(() => db.coachActivity()),

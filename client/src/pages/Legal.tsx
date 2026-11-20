@@ -89,6 +89,11 @@ export function PrivacyPage() {
           <li>
             <strong>Feedback</strong> coaches send us about the beta.
           </li>
+          <li>
+            <strong>Beta access requests:</strong> if you ask for access on our home page, we keep your name, email, optional
+            WhatsApp number, the kind of coaching you do and roughly how many clients you have, only to decide on and send your
+            invite. It is never sent to the AI. Ask us at any time and we delete it; it is also deleted with your account.
+          </li>
         </ul>
       </section>
 

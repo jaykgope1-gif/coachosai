@@ -8,7 +8,8 @@ coach to review.
 
 | Screen | Path | What it does |
 | --- | --- | --- |
-| Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. |
+| Landing page | `/` | The public front door (the Instagram link): what CoachOS does, and "Request beta access" (name, email, optional WhatsApp, kind of coaching, number of clients, consent). Logged-in coaches go straight to their dashboard. |
+| Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. An invite link (`/login?invite=CODE`) opens Sign up with the code filled in. |
 | Dashboard | `/dashboard` | "Needs attention today" (unread flagged check-ins; early signs a client may drop off, with "Send a nudge"), then "This week's check-ins" (a reminder round: who hasn't checked in since Monday, each with a ready WhatsApp reminder), then "Your week with CoachOS" (last 7 days: check-ins handled, problems spotted early, programs built, active clients, estimated time saved), then the roster with On track / Needs attention / At risk. |
 | Pricing survey | dashboard card | 14 days after joining, coaches (not the founder) are asked once: how disappointed without CoachOS, would they pay R299 a month, what would make it a yes. Answers go to Admin → Beta activity and Feedback. |
 | Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, photos, delete client. Right after Add client: "Send their welcome" (one WhatsApp message with both private links). |
@@ -16,7 +17,7 @@ coach to review.
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried; "Suggest a reply" drafts a WhatsApp reply (friendly, direct or short) to copy or open in WhatsApp (straight into the client's chat when their optional WhatsApp number is saved). |
 | Account settings | `/account` | Change password, log out of all devices, delete account. |
 | Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
-| Admin (founder) | `/admin/activity`, `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Beta activity (each coach Active / Slowing down / Not started, this week's numbers, pricing-survey answers), invites, coach accounts (client counts, password resets, delete a test account by typing its email), AI usage, tester feedback. |
+| Admin (founder) | `/admin/activity`, `/admin/requests`, `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Beta activity (each coach Active / Slowing down / Not started, this week's numbers, pricing-survey answers), access requests from the landing page ("Create invite", then send it on WhatsApp or email with one tap), invites, coach accounts (client counts, password resets, delete a test account by typing its email), AI usage, tester feedback. |
 | Terms / Privacy / Support | `/terms`, `/privacy`, `/support` | Draft wording for professional review. |
 
 ## Running it locally
@@ -99,7 +100,7 @@ Admin → AI usage.
   12 program drafts and 60 check-in requests (summaries and suggested replies) per coach per day (a client's check-in counts towards their
   coach; over the limit it is saved as "summary pending"), plus a ceiling on model calls per day
   for everyone (`AI_DAILY_CALL_LIMIT`, default 600). Set a spend cap at Google as well.
-- In-memory limits for logins, sign-ups, feedback, public forms (check-ins: 5 per link per hour from
+- In-memory limits for logins, sign-ups, beta access requests (5 per address per hour, plus a hidden field that quietly drops bots), feedback, public forms (check-ins: 5 per link per hour from
   any address), program pages, training logs, photo uploads, and AI bursts (30 per coach per 10
   minutes, on top of the daily allowance). Client IPs come from `X-Forwarded-For` only through `TRUST_PROXY`.
 - Times are stored and read in UTC; `TZ` only decides what "today" is.

@@ -5,6 +5,7 @@ import mysql from "mysql2/promise";
 import type { Connection as CoreConnection } from "mysql2";
 import { SESSION_TIME_ZONE_SQL, dbConnectionOptions } from "./_core/dbConnection";
 import {
+  accessRequests,
   aiCoachUsage,
   aiUsage,
   bodyweightLogs,
@@ -24,6 +25,7 @@ import {
   type LiftLogRow,
   type CheckInRow,
   type ClientRow,
+  type AccessRequestRow,
   type BetaInviteRow,
   type Coach,
   type ProgramRow,
@@ -274,6 +276,70 @@ export async function revokeBetaInvite(code: string): Promise<boolean> {
     .update(betaInvites)
     .set({ revokedAt: new Date() })
     .where(and(eq(betaInvites.code, code.trim().toUpperCase()), isNull(betaInvites.revokedAt)));
+  return result[0].affectedRows === 1;
+}
+
+/* ------------------------------------------------------------ access requests */
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+/**
+ * Saves a "Request beta access" from the landing page. Asking again with the
+ * same email updates the details (and brings it back to the top of the list)
+ * but keeps its status, so an invited coach isn't shown as new again.
+ */
+export async function saveAccessRequest(input: {
+  name: string;
+  email: string;
+  whatsappNumber: string | null;
+  coachingType: string;
+  clientCount: string;
+}): Promise<void> {
+  const db = await requireDb();
+  const values = { ...input, name: input.name.trim(), email: normalizeEmail(input.email) };
+  await db
+    .insert(accessRequests)
+    .values(values)
+    .onDuplicateKeyUpdate({
+      set: {
+        name: values.name,
+        whatsappNumber: values.whatsappNumber,
+        coachingType: values.coachingType,
+        clientCount: values.clientCount,
+        updatedAt: new Date(),
+        status: sql`if(${accessRequests.status} = 'dismissed', 'new', ${accessRequests.status})`,
+      },
+    });
+}
+
+/** New requests first, then invited, then dismissed; newest first within each. */
+export async function listAccessRequests(): Promise<AccessRequestRow[]> {
+  const db = await requireDb();
+  const rows = await db.select().from(accessRequests).orderBy(desc(accessRequests.updatedAt), desc(accessRequests.id));
+  const order = { new: 0, invited: 1, dismissed: 2 } as const;
+  return rows.sort((a, b) => order[a.status] - order[b.status]);
+}
+
+export async function getAccessRequest(id: number): Promise<AccessRequestRow | null> {
+  const db = await requireDb();
+  const rows = await db.select().from(accessRequests).where(eq(accessRequests.id, id)).limit(1);
+  return rows[0] ?? null;
+}
+
+export async function setAccessRequestStatus(id: number, status: AccessRequestRow["status"], inviteCode?: string): Promise<boolean> {
+  const db = await requireDb();
+  const result = await db
+    .update(accessRequests)
+    .set(inviteCode === undefined ? { status } : { status, inviteCode })
+    .where(eq(accessRequests.id, id));
+  return result[0].affectedRows === 1;
+}
+
+export async function deleteAccessRequest(id: number): Promise<boolean> {
+  const db = await requireDb();
+  const result = await db.delete(accessRequests).where(eq(accessRequests.id, id));
   return result[0].affectedRows === 1;
 }
 
@@ -1273,10 +1339,13 @@ export async function deleteCoachCompletely(coachId: number): Promise<{ clients:
   const db = await requireDb();
   const rows = await db.select({ id: clients.id }).from(clients).where(eq(clients.coachId, coachId));
   const ids = rows.map(row => row.id);
+  const [coach] = await db.select({ email: coaches.email }).from(coaches).where(eq(coaches.id, coachId)).limit(1);
   await db.transaction(async tx => {
     await deleteClientsData(tx, ids);
     await tx.delete(feedback).where(eq(feedback.coachId, coachId));
     await tx.delete(aiCoachUsage).where(eq(aiCoachUsage.coachId, coachId));
+    // Their "Request beta access" details, if they came in through the landing page.
+    if (coach) await tx.delete(accessRequests).where(eq(accessRequests.email, normalizeEmail(coach.email)));
     await tx.delete(coaches).where(eq(coaches.id, coachId));
   });
   return { clients: ids.length };

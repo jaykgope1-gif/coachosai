@@ -1,16 +1,23 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { BRAND_LIME, BRAND_NAVY, MARK_PATHS, markSvg } from "@shared/brand";
+import { BRAND_ACCENT, BRAND_NAVY, MARK_PATHS, markSvg } from "@shared/brand";
 
 const publicDir = path.resolve(import.meta.dirname, "..", "client", "public");
 
 describe("brand mark", () => {
   it("draws the rising check in the brand colours", () => {
     const svg = markSvg();
-    expect(svg).toContain(`fill="${BRAND_LIME}"`);
+    expect(svg).toContain(`fill="${BRAND_ACCENT}"`);
     expect(svg).toContain(`stroke="${BRAND_NAVY}"`);
     for (const d of MARK_PATHS) expect(svg).toContain(`d="${d}"`);
+  });
+
+  it("uses the same accent colour as the app's stylesheet", () => {
+    const css = readFileSync(path.resolve(publicDir, "..", "src", "index.css"), "utf8");
+    expect(css.toLowerCase()).toContain(`--brand-lime: ${BRAND_ACCENT.toLowerCase()};`);
+    // Every other accent use goes through the token, so nothing is left over from the old lime.
+    expect(css).not.toMatch(/c6ff3d|198,\s*255,\s*61/i);
   });
 
   it("can drop the rounded corners and add margin for Apple's home-screen icon", () => {

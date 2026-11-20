@@ -78,11 +78,11 @@ export function ProgressChart({
 
       <div className="h-56 w-full sm:h-64">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: -18 }}>
+          <AreaChart data={points} margin={{ top: 8, right: 8, bottom: 0, left: -4 }}>
             <defs>
-              <linearGradient id="limeFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#C6FF3D" stopOpacity={0.32} />
-                <stop offset="100%" stopColor="#C6FF3D" stopOpacity={0} />
+              <linearGradient id="accentFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="var(--brand-lime)" stopOpacity={0.32} />
+                <stop offset="100%" stopColor="var(--brand-lime)" stopOpacity={0} />
               </linearGradient>
             </defs>
             <CartesianGrid stroke="rgba(255,255,255,0.06)" vertical={false} />
@@ -114,12 +114,12 @@ export function ProgressChart({
             <Area
               type="monotone"
               dataKey={isLift ? "liftKg" : "weightKg"}
-              stroke="#C6FF3D"
+              stroke="var(--brand-lime)"
               strokeWidth={2}
-              fill="url(#limeFill)"
+              fill="url(#accentFill)"
               connectNulls
-              dot={{ r: 2.5, fill: "#C6FF3D", strokeWidth: 0 }}
-              activeDot={{ r: 4, fill: "#C6FF3D", strokeWidth: 0 }}
+              dot={{ r: 2.5, fill: "var(--brand-lime)", strokeWidth: 0 }}
+              activeDot={{ r: 4, fill: "var(--brand-lime)", strokeWidth: 0 }}
             />
           </AreaChart>
         </ResponsiveContainer>

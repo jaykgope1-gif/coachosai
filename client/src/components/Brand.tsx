@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { BRAND_NAVY, MARK_PATHS, MARK_STROKE_WIDTH, TILE_RADIUS } from "@shared/brand";
 
-/** The mark on its own: a check rising into an arrow on a lime tile (see shared/brand.ts). */
+/** The mark on its own: a check rising into an arrow on an accent tile (see shared/brand.ts). */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" className={cn("h-8 w-8 shrink-0", className)} aria-hidden="true">
