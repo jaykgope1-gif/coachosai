@@ -49,3 +49,7 @@ export const MAX_BATCH_CALLS = 10;
 /** "Known device" cookie: lets a coach log in from a device they've used before even while their account is locked by someone else's wrong guesses. */
 export const DEVICE_COOKIE = "coachos_device";
 export const DEVICE_TTL_MS = 180 * 24 * 60 * 60 * 1000;
+
+/** Beta caps so one account can't fill the database. Far above real use. */
+export const MAX_CLIENTS_PER_COACH = 200;
+export const MAX_PROGRAM_SAVES_PER_DAY = 100;

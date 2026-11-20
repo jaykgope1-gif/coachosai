@@ -265,4 +265,9 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     await db.revokeBetaInvite(locked.code);
     await db.revokeBetaInvite(open.code);
   });
+
+  it("counts only a coach's real clients towards the client cap", async () => {
+    expect(await db.countClients(ids.coachA, { realOnly: true })).toBe(1);
+    expect(await db.countClients(ids.coachB, { realOnly: true })).toBe(1);
+  });
 });

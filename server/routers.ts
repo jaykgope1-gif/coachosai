@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { CHECKIN_TEXT_MAX, DEVICE_COOKIE, SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
+import { CHECKIN_TEXT_MAX, MAX_CLIENTS_PER_COACH, SUPPORT_EMAIL, DEVICE_COOKIE, SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
 import { PROGRAM_LIMITS } from "@shared/programRules";
 import { parseWhatsAppNumber } from "@shared/whatsapp";
 import { CLIENT_COUNTS, COACHING_TYPES } from "@shared/access";
@@ -628,7 +628,15 @@ export const appRouter = router({
 
     create: protectedProcedure
       .input(clientInputSchema)
-      .mutation(async ({ ctx, input }) => ({ id: await db.createClient(ctx.coach.id, input) })),
+      .mutation(async ({ ctx, input }) => {
+        if ((await db.countClients(ctx.coach.id, { realOnly: true })) >= MAX_CLIENTS_PER_COACH) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: `You've reached ${MAX_CLIENTS_PER_COACH} clients, the most during the beta. Delete clients you no longer coach, or email ${SUPPORT_EMAIL} for more.`,
+          });
+        }
+        return { id: await db.createClient(ctx.coach.id, input) };
+      }),
 
     update: protectedProcedure
       .input(z.object({ clientId: z.number().int().positive(), data: clientInputSchema }))
@@ -753,6 +761,7 @@ export const appRouter = router({
         if (!client) {
           throw new TRPCError({ code: "NOT_FOUND", message: "That client is not on your roster." });
         }
+        limited("programSave", null, ctx.coach.id);
         return db.saveProgram({
           clientId: input.clientId,
           title: input.title,

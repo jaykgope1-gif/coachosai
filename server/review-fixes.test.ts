@@ -8,6 +8,7 @@ vi.mock("./db", async importOriginal => ({
   ...(await importOriginal<typeof import("./db")>()),
   getClientRow: vi.fn(),
   saveProgram: vi.fn(),
+  countClients: vi.fn(async () => 0),
   getClientByToken: vi.fn(),
   findRecentDuplicateCheckIn: vi.fn(),
   createCheckIn: vi.fn(),

@@ -1368,12 +1368,12 @@ export async function deleteCoachCompletely(coachId: number): Promise<{ clients:
 
 /* ------------------------------------------------------------------- roster stats */
 
-export async function countClients(coachId: number): Promise<number> {
+export async function countClients(coachId: number, { realOnly = false } = {}): Promise<number> {
   const db = await requireDb();
   const rows = await db
     .select({ value: sql<number>`count(*)` })
     .from(clients)
-    .where(eq(clients.coachId, coachId));
+    .where(realOnly ? and(eq(clients.coachId, coachId), eq(clients.isSample, false)) : eq(clients.coachId, coachId));
   return Number(rows[0]?.value ?? 0);
 }
 
