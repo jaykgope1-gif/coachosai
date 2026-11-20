@@ -17,7 +17,7 @@ coach to review.
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried; "Suggest a reply" drafts a WhatsApp reply (friendly, direct or short) to copy or open in WhatsApp (straight into the client's chat when their optional WhatsApp number is saved). |
 | Account settings | `/account` | Change password, log out of all devices, delete account. |
 | Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
-| Admin (founder) | `/admin/activity`, `/admin/requests`, `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Beta activity (each coach Active / Slowing down / Not started, this week's numbers, pricing-survey answers), access requests from the landing page ("Create invite", then send it on WhatsApp or email with one tap), invites, coach accounts (client counts, password resets, delete a test account by typing its email), AI usage, tester feedback. |
+| Admin (founder) | `/admin/activity`, `/admin/log`, `/admin/requests`, `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Beta activity (each coach Active / Slowing down / Not started, this week's numbers, pricing-survey answers), activity log (logins, failed logins, important changes and founder actions with address and device type, kept 90 days), access requests from the landing page ("Create invite", then send it on WhatsApp or email with one tap), invites, coach accounts (client counts, password resets, delete a test account by typing its email), AI usage, tester feedback. |
 | Terms / Privacy / Support | `/terms`, `/privacy`, `/support` | Draft wording for professional review. |
 
 ## Running it locally
@@ -62,7 +62,8 @@ Put these in `.env` locally (never commit it) or in your host's settings in prod
 | `COACHOS_MODEL` | Optional. Gemini model name; default `gemini-3-flash-preview`. |
 | `AI_PRICE_INPUT_PER_MILLION`, `AI_PRICE_OUTPUT_PER_MILLION` | Optional. US$ per million tokens used for the cost estimate on Admin → AI usage (defaults 0.50 and 3.00). |
 | `AI_DAILY_CALL_LIMIT` | Optional. Most model calls per day across all coaches, retries included (default 600). When reached, AI pauses until midnight; check-ins are still saved. |
-| `ALERT_WEBHOOK_URL` | Optional. A Slack or Discord "incoming webhook" address. Unexpected errors and a failing database health check post a short note there (at most one per kind every 15 minutes; never client details or request contents). |
+| `COACHOS_LOCKDOWN` | Kill switch, leave empty normally. `signups` refuses sign-up, "Request beta access" and the demo; `all` pauses everything except logging in and the founder's admin pages. Remove it to switch back on. |
+| `ALERT_WEBHOOK_URL` | Optional. A Slack or Discord "incoming webhook" address. Posts a short note (never client details, emails or request contents) for: unexpected errors and a failing database health check (at most one per kind every 15 minutes); new beta requests; an account locked by wrong passwords; spikes: 30 failed logins in 15 minutes, 10 sign-ups or 15 beta requests in an hour, an address blocked for guessing client links, 20 server errors in 10 minutes; AI usage passing 50% and 80% of the daily ceiling, and reaching it. |
 
 ### Optional
 

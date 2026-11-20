@@ -1,5 +1,6 @@
 import { AI_REQUESTS_PER_COACH_PER_DAY } from "@shared/const";
 import * as db from "./db";
+import { noteAiUsage } from "./spikes";
 
 /**
  * Daily AI allowances, stored in the database so they survive restarts and
@@ -35,7 +36,9 @@ export class AiLimitError extends Error {
  * Throws AiLimitError (without calling the model) when either is used up.
  */
 export async function reserveAiRequest(coachId: number, kind: AiKind): Promise<void> {
-  if ((await db.aiCallsToday()) >= globalDailyCallLimit()) {
+  const callsToday = await db.aiCallsToday();
+  noteAiUsage(callsToday, globalDailyCallLimit(), new Date().toISOString().slice(0, 10));
+  if (callsToday >= globalDailyCallLimit()) {
     console.warn("[AI] Global daily call limit reached", JSON.stringify({ limit: globalDailyCallLimit() }));
     throw new AiLimitError("The AI has reached today's limit for everyone. It resets at midnight.", "global");
   }

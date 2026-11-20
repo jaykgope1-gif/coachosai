@@ -1,0 +1,1 @@
+ALTER TABLE `betaInvites` ADD `email` varchar(320);

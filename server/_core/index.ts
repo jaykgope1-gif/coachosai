@@ -8,15 +8,20 @@ import { serveStatic, setupVite } from "./vite";
 import { assertSessionSecret } from "./auth";
 import { coachFromRequest } from "./context";
 import { pingDb } from "../db";
-import { alertSafe, errorMessage, logTrpcError, redactForLog, sendAlert } from "./errorLog";
+import { alertSafe, errorMessage, logTrpcError, redactForLog, sendAlert, setServerErrorCounter } from "./errorLog";
+import { noteEvent } from "../spikes";
 import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
+import { startActivityPruning } from "../activity";
 import { parseTrustProxy } from "../limits";
 import { securityHeaders } from "./securityHeaders";
+import { lockdownMode } from "./lockdown";
 import { MAX_BATCH_CALLS } from "@shared/const";
 
 async function startServer() {
   assertSessionSecret();
+  setServerErrorCounter(() => noteEvent("serverErrors"));
+  if (lockdownMode() !== "off") console.warn(`[Startup] COACHOS_LOCKDOWN=${lockdownMode()}: the kill switch is ON.`);
   if (!process.env.GEMINI_API_KEY) {
     console.warn("[Startup] GEMINI_API_KEY is not set: AI program drafts and check-in summaries are switched off.");
   }
@@ -101,6 +106,7 @@ async function startServer() {
       error instanceof Error ? redactForLog(error.stack ?? "") : ""
     );
     void sendAlert(`express:${req.path}`, `${req.method} ${req.path} failed: ${alertSafe(errorMessage(error))}`);
+    noteEvent("serverErrors");
     if (res.headersSent) return next(error);
     res.status(500).type("text/plain").send("Something went wrong. Please try again.");
   });
@@ -115,6 +121,7 @@ async function startServer() {
   });
   server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
   startPhotoDeletionRetries();
+  startActivityPruning();
 
   // Demo data is retained for recovery but is not recreated or exposed in the
   // public production environment unless explicitly enabled.

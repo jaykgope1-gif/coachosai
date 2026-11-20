@@ -90,6 +90,12 @@ export function PrivacyPage() {
             <strong>Feedback</strong> coaches send us about the beta.
           </li>
           <li>
+            <strong>Security log:</strong> when a coach logs in (or a wrong password is tried), signs up, changes their
+            password or deletes something important, we record the time, the internet address and the type of device (for
+            example "Chrome on Android"). Only the operator can see it; it is used to spot and stop attacks on accounts and
+            is deleted after 90 days. It never holds passwords or client details.
+          </li>
+          <li>
             <strong>Beta access requests:</strong> if you ask for access on our home page, we keep your name, email, optional
             WhatsApp number, the kind of coaching you do and roughly how many clients you have, only to decide on and send your
             invite. It is never sent to the AI. Ask us at any time and we delete it; it is also deleted with your account.

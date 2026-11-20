@@ -6,6 +6,7 @@ import type { Connection as CoreConnection } from "mysql2";
 import { SESSION_TIME_ZONE_SQL, dbConnectionOptions } from "./_core/dbConnection";
 import {
   accessRequests,
+  activityLog,
   aiCoachUsage,
   aiUsage,
   bodyweightLogs,
@@ -217,21 +218,33 @@ export async function touchCoachLogin(id: number): Promise<void> {
 
 /* ------------------------------------------------------------- beta invites */
 
-export async function consumeBetaInvite(code: string): Promise<BetaInviteRow | undefined> {
+/** The conditions that make an invite usable now, by this email. */
+function usableInvite(normalizedCode: string, email: string, now: Date) {
+  return and(
+    eq(betaInvites.code, normalizedCode),
+    lt(betaInvites.uses, betaInvites.maxUses),
+    isNull(betaInvites.revokedAt),
+    or(isNull(betaInvites.expiresAt), gt(betaInvites.expiresAt, now)),
+    or(isNull(betaInvites.email), eq(betaInvites.email, email.trim().toLowerCase()))
+  );
+}
+
+/** Whether this invite could be used by this email right now (without using it). */
+export async function isInviteUsable(code: string, email: string): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db.select({ id: betaInvites.id }).from(betaInvites).where(usableInvite(code.trim().toUpperCase(), email, new Date())).limit(1);
+  return rows.length === 1;
+}
+
+/** Uses one go of an invite, if it's usable by this email: one database statement, so two people can't both use the last go. */
+export async function consumeBetaInvite(code: string, email: string): Promise<BetaInviteRow | undefined> {
   const db = await requireDb();
   const normalized = code.trim().toUpperCase();
   const now = new Date();
   const result = await db
     .update(betaInvites)
     .set({ uses: sql`${betaInvites.uses} + 1`, lastUsedAt: now })
-    .where(
-      and(
-        eq(betaInvites.code, normalized),
-        lt(betaInvites.uses, betaInvites.maxUses),
-        isNull(betaInvites.revokedAt),
-        or(isNull(betaInvites.expiresAt), gt(betaInvites.expiresAt, now))
-      )
-    );
+    .where(usableInvite(normalized, email, now));
   if (result[0].affectedRows !== 1) return undefined;
   const rows = await db.select().from(betaInvites).where(eq(betaInvites.code, normalized)).limit(1);
   return rows[0];
@@ -249,6 +262,8 @@ export async function releaseBetaInvite(code: string): Promise<void> {
 export async function createBetaInvite(input: {
   code: string;
   label: string;
+  /** Only this email may use the invite (invites made from a beta request). */
+  email?: string | null;
   maxUses?: number;
   expiresAt?: Date | null;
 }): Promise<BetaInviteRow> {
@@ -257,6 +272,7 @@ export async function createBetaInvite(input: {
   await db.insert(betaInvites).values({
     code,
     label: input.label.trim(),
+    email: input.email ? input.email.trim().toLowerCase() : null,
     maxUses: input.maxUses ?? 1,
     expiresAt: input.expiresAt ?? null,
   });
@@ -277,6 +293,42 @@ export async function revokeBetaInvite(code: string): Promise<boolean> {
     .set({ revokedAt: new Date() })
     .where(and(eq(betaInvites.code, code.trim().toUpperCase()), isNull(betaInvites.revokedAt)));
   return result[0].affectedRows === 1;
+}
+
+/* ------------------------------------------------------------- activity log */
+
+export async function insertActivity(row: { coachId: number | null; event: string; ip: string | null; device: string | null; detail?: string }): Promise<void> {
+  const db = await requireDb();
+  await db.insert(activityLog).values({ ...row, detail: (row.detail ?? "").slice(0, 255) });
+}
+
+/** Newest first, with the coach's name and email when the account still exists. */
+export async function listActivity(input: { events: readonly string[] | null; limit: number }) {
+  const db = await requireDb();
+  return db
+    .select({
+      id: activityLog.id,
+      at: activityLog.at,
+      event: activityLog.event,
+      coachId: activityLog.coachId,
+      coachName: coaches.name,
+      coachEmail: coaches.email,
+      ip: activityLog.ip,
+      device: activityLog.device,
+      detail: activityLog.detail,
+    })
+    .from(activityLog)
+    .leftJoin(coaches, eq(coaches.id, activityLog.coachId))
+    .where(input.events ? inArray(activityLog.event, [...input.events]) : undefined)
+    .orderBy(desc(activityLog.at), desc(activityLog.id))
+    .limit(input.limit);
+}
+
+/** Removes entries older than the cut-off; returns how many went. */
+export async function pruneActivity(before: Date): Promise<number> {
+  const db = await requireDb();
+  const result = await db.delete(activityLog).where(lt(activityLog.at, before));
+  return result[0].affectedRows;
 }
 
 /* ------------------------------------------------------------ access requests */
@@ -1353,12 +1405,12 @@ export async function deleteCoachCompletely(coachId: number): Promise<{ clients:
 
 /* ------------------------------------------------------------------- roster stats */
 
-export async function countClients(coachId: number): Promise<number> {
+export async function countClients(coachId: number, { realOnly = false } = {}): Promise<number> {
   const db = await requireDb();
   const rows = await db
     .select({ value: sql<number>`count(*)` })
     .from(clients)
-    .where(eq(clients.coachId, coachId));
+    .where(realOnly ? and(eq(clients.coachId, coachId), eq(clients.isSample, false)) : eq(clients.coachId, coachId));
   return Number(rows[0]?.value ?? 0);
 }
 

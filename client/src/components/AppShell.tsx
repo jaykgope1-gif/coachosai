@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { APP_VERSION } from "@shared/const";
 import { BrandMark } from "./Brand";
 import { LegalLinks } from "./LegalLinks";
-import { Activity, FileText, Gauge, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, UserPlus, UserRound, UsersRound, Wand2, X } from "lucide-react";
+import { Activity, FileText, Gauge, History, Inbox, LayoutGrid, LogOut, MessageSquare, ShieldCheck, UserPlus, UserRound, UsersRound, Wand2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Link, useLocation } from "wouter";
@@ -30,6 +30,7 @@ export const ADMIN_NAV = [
   { href: "/admin/invites", label: "Beta invites", icon: ShieldCheck },
   { href: "/admin/feedback", label: "Tester feedback", icon: FileText },
   { href: "/admin/coaches", label: "Coaches", icon: UsersRound },
+  { href: "/admin/log", label: "Activity log", icon: History },
   { href: "/admin/ai-usage", label: "AI usage", icon: Gauge },
 ] as const;
 

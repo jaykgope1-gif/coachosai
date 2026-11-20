@@ -77,6 +77,8 @@ export const betaInvites = mysqlTable("betaInvites", {
   id: int("id").autoincrement().primaryKey(),
   code: varchar("code", { length: 64 }).notNull().unique(),
   label: varchar("label", { length: 160 }).notNull(),
+  /** Set for invites made from a beta request: only this email can use it. Null = anyone holding the code. */
+  email: varchar("email", { length: 320 }),
   maxUses: int("maxUses").notNull().default(1),
   uses: int("uses").notNull().default(0),
   expiresAt: timestamp("expiresAt"),
@@ -296,6 +298,27 @@ export const accessRequests = mysqlTable(
   table => [uniqueIndex("accessRequests_email_unique").on(table.email)]
 );
 
+/**
+ * Security log: logins (and failed ones), sign-ups, password changes,
+ * deletions and founder actions. Time, internet address and device type
+ * only: never passwords, typed emails or client details. Kept 90 days.
+ */
+export const activityLog = mysqlTable(
+  "activityLog",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    at: timestamp("at").defaultNow().notNull(),
+    /** The account it's about, when there is one (kept as a number after the account is deleted). */
+    coachId: int("coachId"),
+    event: varchar("event", { length: 40 }).notNull(),
+    ip: varchar("ip", { length: 64 }),
+    /** e.g. "Chrome on Android", never the full browser string. */
+    device: varchar("device", { length: 60 }),
+    detail: varchar("detail", { length: 255 }).notNull().default(""),
+  },
+  table => [index("activityLog_at_idx").on(table.at), index("activityLog_coach_idx").on(table.coachId)]
+);
+
 export type Coach = typeof coaches.$inferSelect;
 export type BetaInviteRow = typeof betaInvites.$inferSelect;
 export type ClientRow = typeof clients.$inferSelect;
@@ -304,6 +327,7 @@ export type ProgramRow = typeof programs.$inferSelect;
 export type WorkoutSessionRow = typeof workoutSessions.$inferSelect;
 export type FeedbackRow = typeof feedback.$inferSelect;
 export type AccessRequestRow = typeof accessRequests.$inferSelect;
+export type ActivityLogRow = typeof activityLog.$inferSelect;
 export type BodyweightLogRow = typeof bodyweightLogs.$inferSelect;
 export type LiftLogRow = typeof liftLogs.$inferSelect;
 export type ProgressPhotoRow = typeof progressPhotos.$inferSelect;

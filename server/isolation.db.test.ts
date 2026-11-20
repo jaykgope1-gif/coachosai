@@ -247,4 +247,39 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.deleteAccessRequest(other.id)).toBe(true);
     expect(await db.deleteAccessRequest(other.id)).toBe(false);
   });
+
+  it("an invite locked to an email works only for that email; unlocked invites work for anyone, once", async () => {
+    const stamp = Date.now().toString(36).toUpperCase();
+    const locked = await db.createBetaInvite({ code: `COACHOS-LOCK${stamp}`, label: "Locked", email: "Naledi@Example.test", maxUses: 1 });
+    expect(locked.email).toBe("naledi@example.test");
+    expect(await db.isInviteUsable(locked.code, "stranger@example.test")).toBe(false);
+    expect(await db.consumeBetaInvite(locked.code, "stranger@example.test")).toBeUndefined();
+    expect(await db.isInviteUsable(locked.code, "NALEDI@example.test")).toBe(true);
+    expect((await db.consumeBetaInvite(locked.code, "naledi@example.test"))?.uses).toBe(1);
+    expect(await db.consumeBetaInvite(locked.code, "naledi@example.test")).toBeUndefined();
+
+    const open = await db.createBetaInvite({ code: `COACHOS-OPEN${stamp}`, label: "Open", maxUses: 1 });
+    expect(open.email).toBeNull();
+    expect(await db.isInviteUsable(open.code, "anyone@example.test")).toBe(true);
+    expect((await db.consumeBetaInvite(open.code, "anyone@example.test"))?.uses).toBe(1);
+    await db.revokeBetaInvite(locked.code);
+    await db.revokeBetaInvite(open.code);
+  });
+
+  it("counts only a coach's real clients towards the client cap", async () => {
+    expect(await db.countClients(ids.coachA, { realOnly: true })).toBe(1);
+    expect(await db.countClients(ids.coachB, { realOnly: true })).toBe(1);
+  });
+
+  it("activity log: lists newest first with the coach's name, filters by event, and prunes old rows", async () => {
+    await db.insertActivity({ coachId: ids.coachA, event: "login", ip: "203.0.113.1", device: "Chrome on Android" });
+    await db.insertActivity({ coachId: null, event: "login_failed", ip: "198.51.100.9", device: "Script or bot", detail: "no account with that email" });
+    const all = await db.listActivity({ events: null, limit: 50 });
+    const mine = all.find(row => row.coachId === ids.coachA && row.event === "login");
+    expect(mine).toMatchObject({ coachName: "Iso A", ip: "203.0.113.1", device: "Chrome on Android" });
+    const failed = await db.listActivity({ events: ["login_failed"], limit: 50 });
+    expect(failed.every(row => row.event === "login_failed")).toBe(true);
+    expect(await db.pruneActivity(new Date(Date.now() + 60_000))).toBeGreaterThanOrEqual(2);
+    expect(await db.listActivity({ events: null, limit: 50 })).toEqual([]);
+  });
 });

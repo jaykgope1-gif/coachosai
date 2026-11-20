@@ -92,6 +92,20 @@
       "when": 1795153197287,
       "tag": "0012_access_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1795156152047,
+      "tag": "0013_invite_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1795156498347,
+      "tag": "0014_activity_log",
+      "breakpoints": true
     }
   ]
 }
