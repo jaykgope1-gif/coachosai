@@ -22,6 +22,10 @@ unsafe HTML; photo uploads decoded, re-encoded and stripped of metadata; AI dail
 token ceilings; friendly errors without stack traces in production; HttpOnly + Secure + SameSite
 cookies; no open CORS; HSTS; daily backups with a tested restore.
 
+Added after the audit: the public landing page's "Request beta access" form has a rate limit, a hidden
+anti-bot field, a consent box and a Privacy-page entry; requests are founder-only, deletable, deleted
+with the coach's account, never sent to the AI, and alerts carry no personal details.
+
 ## Still to do outside the code (founder)
 
 1. Move Gemini to the paid tier and set a budget alert (Google may use free-tier data).

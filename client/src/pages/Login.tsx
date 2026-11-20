@@ -2,7 +2,8 @@ import { BrandMark } from "@/components/Brand";
 import { useCoach } from "@/hooks/useCoach";
 import { trpc } from "@/lib/trpc";
 import { LegalLinks } from "@/components/LegalLinks";
-import { BETA_DATA_NOTICE, MIN_PASSWORD_LENGTH, SUPPORT_EMAIL } from "@shared/const";
+import { BETA_DATA_NOTICE, MIN_PASSWORD_LENGTH } from "@shared/const";
+import { REQUEST_ACCESS_ANCHOR, inviteFromSearch } from "@shared/access";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 
@@ -11,11 +12,13 @@ type Mode = "login" | "signup";
 export default function Login() {
   const { coach, loading, refresh } = useCoach();
   const [, navigate] = useLocation();
-  const [mode, setMode] = useState<Mode>("login");
+  // An invite link (/login?invite=CODE) opens "Create account" with the code filled in.
+  const [invited] = useState(() => inviteFromSearch(window.location.search));
+  const [mode, setMode] = useState<Mode>(invited ? "signup" : "login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [inviteCode, setInviteCode] = useState("");
+  const [inviteCode, setInviteCode] = useState(invited ?? "");
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -106,7 +109,7 @@ export default function Login() {
                     setFormError(null);
                   }}
                   className={
-                    "flex-1 rounded-full px-4 py-2 text-sm font-semibold transition-colors " +
+                    "min-h-11 flex-1 rounded-full px-4 py-2 text-sm font-semibold transition-colors " +
                     (mode === tab.key
                       ? "bg-lime text-lime-foreground"
                       : "text-soft hover:text-foreground")
@@ -207,7 +210,10 @@ export default function Login() {
             </form>
 
             <p className="mt-5 text-center text-xs text-soft">
-              Private beta access is invite-only. Email <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-lime">{SUPPORT_EMAIL}</a> for a single-use code.
+              CoachOS is invite-only during the beta. No code yet?{" "}
+              <a href={`/#${REQUEST_ACCESS_ANCHOR}`} className="font-semibold text-lime">
+                Request beta access
+              </a>
             </p>
             <p className="mt-2 text-center text-xs text-soft">
               Forgot your password? <Link href="/support" className="font-semibold text-lime">Get help</Link>

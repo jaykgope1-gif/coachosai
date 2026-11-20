@@ -274,6 +274,28 @@ export const revokedSessions = mysqlTable("revokedSessions", {
   expiresAt: timestamp("expiresAt").notNull(),
 });
 
+/**
+ * "Request beta access" from the public landing page. One row per email
+ * (asking again updates it). The founder turns a request into an invite from
+ * Admin -> Access requests; inviteCode records which one was sent.
+ */
+export const accessRequests = mysqlTable(
+  "accessRequests",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    name: varchar("name", { length: 160 }).notNull(),
+    email: varchar("email", { length: 320 }).notNull(),
+    whatsappNumber: varchar("whatsappNumber", { length: 20 }),
+    coachingType: varchar("coachingType", { length: 60 }).notNull(),
+    clientCount: varchar("clientCount", { length: 30 }).notNull(),
+    status: mysqlEnum("status", ["new", "invited", "dismissed"]).notNull().default("new"),
+    inviteCode: varchar("inviteCode", { length: 64 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+  },
+  table => [uniqueIndex("accessRequests_email_unique").on(table.email)]
+);
+
 export type Coach = typeof coaches.$inferSelect;
 export type BetaInviteRow = typeof betaInvites.$inferSelect;
 export type ClientRow = typeof clients.$inferSelect;
@@ -281,6 +303,7 @@ export type CheckInRow = typeof checkIns.$inferSelect;
 export type ProgramRow = typeof programs.$inferSelect;
 export type WorkoutSessionRow = typeof workoutSessions.$inferSelect;
 export type FeedbackRow = typeof feedback.$inferSelect;
+export type AccessRequestRow = typeof accessRequests.$inferSelect;
 export type BodyweightLogRow = typeof bodyweightLogs.$inferSelect;
 export type LiftLogRow = typeof liftLogs.$inferSelect;
 export type ProgressPhotoRow = typeof progressPhotos.$inferSelect;

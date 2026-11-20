@@ -9,6 +9,7 @@ import { Suspense } from "react";
 const AppShell = lazyPage(() => import("./components/AppShell").then(module => ({ default: module.AppShell })));
 const Account = lazyPage(() => import("@/pages/Account"));
 const AdminActivity = lazyPage(() => import("@/pages/AdminActivity"));
+const AdminAccessRequests = lazyPage(() => import("@/pages/AdminAccessRequests"));
 const AdminAiUsage = lazyPage(() => import("@/pages/AdminAiUsage"));
 const AdminCoaches = lazyPage(() => import("@/pages/AdminCoaches"));
 const AdminFeedback = lazyPage(() => import("@/pages/AdminFeedback"));
@@ -18,6 +19,7 @@ const ClientCheckIn = lazyPage(() => import("@/pages/ClientCheckIn"));
 const ClientLog = lazyPage(() => import("@/pages/ClientLog"));
 const ClientProfile = lazyPage(() => import("@/pages/ClientProfile"));
 const Dashboard = lazyPage(() => import("@/pages/Dashboard"));
+const Landing = lazyPage(() => import("@/pages/Landing"));
 const Login = lazyPage(() => import("@/pages/Login"));
 const NotFound = lazyPage(() => import("@/pages/NotFound"));
 const ProgramBuilder = lazyPage(() => import("@/pages/ProgramBuilder"));
@@ -72,20 +74,22 @@ function Protected({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** "/": coaches go to their dashboard; everyone else sees the public landing page. */
 function Root() {
-  const { coach, loading, error, refresh } = useCoach();
+  const { coach, loading } = useCoach();
   const [, navigate] = useLocation();
 
   useEffect(() => {
-    if (loading || error) return;
-    navigate(coach ? "/dashboard" : "/login", { replace: true });
-  }, [coach, loading, error, navigate]);
+    if (!loading && coach) navigate("/dashboard", { replace: true });
+  }, [coach, loading, navigate]);
 
-  if (!loading && error) {
-    return <ConnectionProblem message={error.message} onRetry={() => void refresh()} />;
-  }
-
-  return <FullPageSkeleton />;
+  if (loading || coach) return <FullPageSkeleton />;
+  // Also shown if the server can't be reached: visitors from Instagram still see what CoachOS is.
+  return (
+    <Suspense fallback={<FullPageSkeleton />}>
+      <Landing />
+    </Suspense>
+  );
 }
 
 function Router() {
@@ -130,6 +134,11 @@ function Router() {
       <Route path="/admin/activity">
         <Protected>
           <AdminActivity />
+        </Protected>
+      </Route>
+      <Route path="/admin/requests">
+        <Protected>
+          <AdminAccessRequests />
         </Protected>
       </Route>
       <Route path="/admin/ai-usage">
