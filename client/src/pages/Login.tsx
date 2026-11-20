@@ -75,7 +75,7 @@ export default function Login() {
             <span className="text-lime">Two need you today.</span>
           </h1>
           <p className="mt-4 max-w-md text-[15px] leading-relaxed text-soft">
-            CoachOS AI drafts your weekly programs, reads every check-in for you and shows
+            CoachOS drafts your weekly programs, reads every check-in for you and shows
             you who is about to drift — before they quit. AI drafts. You decide.
           </p>
           <ul className="mt-8 space-y-3 text-sm">

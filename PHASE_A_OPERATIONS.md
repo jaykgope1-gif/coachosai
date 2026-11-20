@@ -1,4 +1,4 @@
-# CoachOS AI Phase A Operations
+# CoachOS Phase A Operations
 
 ## Founder admin access
 
@@ -36,7 +36,7 @@ Each signup consumes exactly one valid, active, unexpired invite. New coaches st
 
 Use first names, initials, or invented labels only. Do not enter real client names, email addresses, phone numbers, ID numbers, medical details, diagnoses, or health records. The client-facing form should use synthetic answers during beta testing.
 
-Production application sessions fail closed unless the protected `APP_SESSION_SECRET` is at least 64 characters. `MANUS_JWT_SECRET` is platform-managed and is not read by CoachOS AI's self-managed cookie session.
+Production application sessions fail closed unless the protected `APP_SESSION_SECRET` is at least 64 characters. `MANUS_JWT_SECRET` is platform-managed and is not read by CoachOS's self-managed cookie session.
 
 The retained demo account and sample roster are marked as non-public and are not recreated at startup. The Phase A data export is stored outside the repository at:
 

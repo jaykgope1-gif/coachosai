@@ -21,7 +21,7 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-/** The wordmark: the logo tile, "CoachOS AI" and (unless compact) the beta badge. */
+/** The wordmark: the logo tile, "CoachOS" and (unless compact) the beta badge. */
 export function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <span className="flex items-center gap-2.5">
@@ -30,7 +30,6 @@ export function BrandMark({ compact = false }: { compact?: boolean }) {
         <span className="text-[17px] font-semibold tracking-tight text-foreground">
           CoachOS
         </span>
-        <span className="text-[13px] font-medium text-soft">AI</span>
         {!compact && (
           <span className="rounded-full border border-lime/35 px-1.5 py-px text-xs font-semibold tracking-wide text-lime">
             BETA

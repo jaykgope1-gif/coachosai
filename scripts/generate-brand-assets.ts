@@ -28,7 +28,7 @@ function ogImageSvg(): string {
   <rect width="1200" height="630" fill="${BRAND_NAVY}"/>
   <rect width="1200" height="630" fill="url(#glow)"/>
   ${mark}
-  <text x="300" y="232" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="92" font-weight="700" fill="#FFFFFF" letter-spacing="-2">CoachOS <tspan fill="${BRAND_ACCENT}">AI</tspan></text>
+  <text x="300" y="232" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="92" font-weight="700" fill="#FFFFFF" letter-spacing="-2">CoachOS</text>
   <text x="302" y="300" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="40" font-weight="500" fill="#D6DBE6">${BRAND_TAGLINE}</text>
   <rect x="96" y="420" width="72" height="6" rx="3" fill="${BRAND_ACCENT}"/>
   <text x="96" y="490" font-family="Inter, 'DejaVu Sans', sans-serif" font-size="30" font-weight="500" fill="#B4BBCB">Programs, check-ins and client progress for fitness coaches.</text>

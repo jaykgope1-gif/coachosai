@@ -82,7 +82,7 @@ function RequestRow({ request }: { request: AccessRequestRow }) {
               </a>
             )}
             <a
-              href={`mailto:${request.email}?subject=${encodeURIComponent("Your CoachOS AI beta invite")}&body=${encodeURIComponent(message)}`}
+              href={`mailto:${request.email}?subject=${encodeURIComponent("Your CoachOS beta invite")}&body=${encodeURIComponent(message)}`}
               className={cn(
                 "tap inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold",
                 request.whatsappNumber ? "border border-border text-soft-light hover:text-foreground" : "bg-lime text-lime-foreground"

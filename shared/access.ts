@@ -22,7 +22,7 @@ export function inviteLink(origin: string, code: string): string {
 export function inviteMessage(name: string, origin: string, code: string): string {
   const firstName = name.trim().split(/\s+/)[0] || "there";
   return [
-    `Hi ${firstName}, thanks for asking to try CoachOS AI. You're in!`,
+    `Hi ${firstName}, thanks for asking to try CoachOS. You're in!`,
     `Create your account here (your invite code is already filled in):`,
     inviteLink(origin, code),
     ``,

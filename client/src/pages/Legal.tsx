@@ -45,7 +45,7 @@ export function PrivacyPage() {
       <section>
         <h2>Who we are</h2>
         <p>
-          CoachOS AI is a beta tool that helps fitness coaches manage programs, check-ins and client progress. It is run by
+          CoachOS is a beta tool that helps fitness coaches manage programs, check-ins and client progress. It is run by
           Boipelo Kgope in South Africa, who is responsible for the data described here. Questions about privacy: <Mail />.
         </p>
       </section>
@@ -185,7 +185,7 @@ export function TermsPage() {
       <section>
         <h2>The beta</h2>
         <p>
-          CoachOS AI is an invite-only private beta run by Boipelo Kgope (South Africa). Features may change, break or be removed, and the
+          CoachOS is an invite-only private beta run by Boipelo Kgope (South Africa). Features may change, break or be removed, and the
           service may be unavailable at times. Please keep your own copy of anything important.
         </p>
       </section>

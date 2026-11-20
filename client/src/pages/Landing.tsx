@@ -158,7 +158,7 @@ function RequestAccessForm() {
  */
 export default function Landing() {
   useEffect(() => {
-    document.title = `CoachOS AI · ${BRAND_TAGLINE}`;
+    document.title = `CoachOS · ${BRAND_TAGLINE}`;
     // Arriving from "Request beta access" on the login page.
     if (window.location.hash === `#${REQUEST_ACCESS_ANCHOR}`) window.setTimeout(scrollToForm, 50);
   }, []);
@@ -189,7 +189,7 @@ export default function Landing() {
               <span className="text-lime">Better coaching.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-soft-light sm:text-lg">
-              CoachOS AI drafts your clients' programs, reads their weekly check-ins and shows you who's about to drift, so your evenings go back to coaching, not chasing.
+              CoachOS uses AI to draft your clients' programs, read their weekly check-ins and show you who's about to drift, so your evenings go back to coaching, not chasing.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <button type="button" onClick={scrollToForm} className="tap inline-flex items-center justify-center gap-2 rounded-xl bg-lime px-5 py-3 text-base font-semibold text-lime-foreground transition-opacity hover:opacity-90">

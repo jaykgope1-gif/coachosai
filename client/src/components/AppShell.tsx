@@ -117,7 +117,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh bg-background">
       {/* Desktop rail */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-border bg-[#0E1526] px-4 py-5 lg:flex">
-        <Link href="/dashboard" className="px-2" aria-label="CoachOS AI dashboard">
+        <Link href="/dashboard" className="px-2" aria-label="CoachOS dashboard">
           <BrandMark />
         </Link>
         <div className="pulse-rule mt-5 ml-2" />
@@ -191,7 +191,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Phone header: brand and feedback; everything else is in the tab bar. */}
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-border bg-[#0B1020]/92 px-4 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
-        <Link href="/dashboard" className="flex min-h-14 items-center" aria-label="CoachOS AI dashboard">
+        <Link href="/dashboard" className="flex min-h-14 items-center" aria-label="CoachOS dashboard">
           <BrandMark compact />
         </Link>
         <button
