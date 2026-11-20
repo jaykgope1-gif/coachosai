@@ -45,3 +45,7 @@ export const AI_REQUESTS_PER_COACH_PER_DAY = { program: 12, summary: 60 } as con
 
 /** Calls the app bundles into one web request; the server refuses bigger bundles. */
 export const MAX_BATCH_CALLS = 10;
+
+/** "Known device" cookie: lets a coach log in from a device they've used before even while their account is locked by someone else's wrong guesses. */
+export const DEVICE_COOKIE = "coachos_device";
+export const DEVICE_TTL_MS = 180 * 24 * 60 * 60 * 1000;

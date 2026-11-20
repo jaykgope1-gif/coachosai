@@ -1,7 +1,7 @@
 import { randomBytes, scryptSync, timingSafeEqual, createHmac } from "node:crypto";
 import type { Request } from "express";
 import { parse as parseCookieHeader } from "cookie";
-import { SESSION_COOKIE, SESSION_TTL_MS } from "@shared/const";
+import { DEVICE_COOKIE, DEVICE_TTL_MS, SESSION_COOKIE, SESSION_TTL_MS } from "@shared/const";
 
 const SCRYPT_KEYLEN = 64;
 const MIN_SECRET_LENGTH = 64;
@@ -80,6 +80,43 @@ export function verifySessionToken(token: string | undefined | null): SessionPay
   } catch {
     return null;
   }
+}
+
+/**
+ * "Known device" pass: a long-lived, signed cookie set at each successful
+ * login. When someone floods an account with wrong passwords, the account is
+ * locked against new devices only, so the real coach can still log in from a
+ * phone or laptop they've used before. It holds no secret and logs no one in:
+ * the password is still needed.
+ */
+const DEVICE_PREFIX = "device.v1.";
+
+export function createDeviceToken(coachId: number, issuedAt = Date.now()): string {
+  const body = b64url(JSON.stringify({ coachId, iat: issuedAt, n: randomBytes(8).toString("base64url") }));
+  // Signed with a different prefix, so a device pass can never pass as a session (or the other way round).
+  const signature = createHmac("sha256", signingSecret()).update(DEVICE_PREFIX + body).digest("base64url");
+  return `${body}.${signature}`;
+}
+
+export function isKnownDevice(token: string | undefined | null, coachId: number, now = Date.now()): boolean {
+  if (!token) return false;
+  const [body, signature] = token.split(".");
+  if (!body || !signature) return false;
+  const expected = createHmac("sha256", signingSecret()).update(DEVICE_PREFIX + body).digest("base64url");
+  const a = Buffer.from(signature);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+  try {
+    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as { coachId?: unknown; iat?: unknown };
+    return payload.coachId === coachId && typeof payload.iat === "number" && now - payload.iat < DEVICE_TTL_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Reads the known-device pass from its cookie. */
+export function readDeviceToken(req: Request): string | null {
+  return parseCookieHeader(req.headers.cookie ?? "")[DEVICE_COOKIE] ?? null;
 }
 
 /**

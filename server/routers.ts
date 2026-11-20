@@ -1,16 +1,19 @@
 import { randomBytes } from "node:crypto";
-import { CHECKIN_TEXT_MAX, SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
+import { CHECKIN_TEXT_MAX, DEVICE_COOKIE, SESSION_COOKIE, UNAUTHED_ERR_MSG, MIN_PASSWORD_LENGTH } from "@shared/const";
 import { PROGRAM_LIMITS } from "@shared/programRules";
 import { parseWhatsAppNumber } from "@shared/whatsapp";
 import { CLIENT_COUNTS, COACHING_TYPES } from "@shared/access";
 import { DISAPPOINTMENT, PRICING_SURVEY_AFTER_DAYS, PRICING_SURVEY_PAGE, PRICING_SURVEY_PRICE, WOULD_PAY, formatSurveyMessage } from "@shared/beta";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { getSessionCookieOptions } from "./_core/cookies";
+import { getDeviceCookieOptions, getSessionCookieOptions } from "./_core/cookies";
 import { sendAlert } from "./_core/errorLog";
 import {
+  createDeviceToken,
   createSessionToken,
   hashPassword,
+  isKnownDevice,
+  readDeviceToken,
   readSessionToken,
   sessionCutoff,
   verifyPassword,
@@ -288,6 +291,7 @@ export const appRouter = router({
           createSessionToken(coach),
           getSessionCookieOptions(ctx.req)
         );
+        ctx.res.cookie(DEVICE_COOKIE, createDeviceToken(coach.id), getDeviceCookieOptions(ctx.req));
         return publicCoach(coach);
       }),
 
@@ -295,13 +299,27 @@ export const appRouter = router({
       .input(z.object({ email: z.string().email().max(320), password: z.string().min(1).max(200) }))
       .mutation(async ({ ctx, input }) => {
         limited("login", ctx.req);
-        // Also per account, so guesses spread over many addresses still run out.
-        limited("loginAccount", null, input.email.trim().toLowerCase());
+        const email = input.email.trim().toLowerCase();
         const coach = await db.getCoachByEmail(input.email);
+        // Wrong passwords for one account, from any address. Too many lock the
+        // account, but not on devices this coach has logged in from before, so
+        // a stranger's guesses can't lock the real coach out.
+        const locked = limitReached("loginAccount", email);
+        if (locked && !(coach && isKnownDevice(readDeviceToken(ctx.req), coach.id))) {
+          throw new TRPCError({
+            code: "TOO_MANY_REQUESTS",
+            message: `${locked} You can still log in on a phone or computer you've used CoachOS on before.`,
+          });
+        }
         // Check a password even when there's no such account, so the answer takes
         // as long either way and doesn't reveal which emails are coaches.
         const passwordOk = verifyPassword(input.password, coach?.passwordHash ?? unknownAccountHash());
         if (!coach || !passwordOk) {
+          countUse("loginAccount", email);
+          if (!locked && limitReached("loginAccount", email)) {
+            // No email or name in the alert: just that it's happening.
+            void sendAlert("login-lock", "An account was locked after 20 wrong passwords in an hour (someone may be guessing). The coach can still log in from devices they've used before.");
+          }
           throw new TRPCError({
             code: "UNAUTHORIZED",
             message: "That email and password combination did not match.",
@@ -316,6 +334,7 @@ export const appRouter = router({
           createSessionToken(coach),
           getSessionCookieOptions(ctx.req)
         );
+        ctx.res.cookie(DEVICE_COOKIE, createDeviceToken(coach.id), getDeviceCookieOptions(ctx.req));
         return publicCoach(coach);
       }),
 

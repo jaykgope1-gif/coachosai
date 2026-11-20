@@ -1,5 +1,5 @@
 import type { CookieOptions, Request } from "express";
-import { SESSION_TTL_MS } from "@shared/const";
+import { DEVICE_TTL_MS, SESSION_TTL_MS } from "@shared/const";
 
 /**
  * The login cookie is `SameSite=Lax`: browsers don't send it with requests
@@ -24,4 +24,9 @@ export function getSessionCookieOptions(req: Request): CookieOptions {
     secure: isPublicHttps || !isLocalHost,
     maxAge: SESSION_TTL_MS,
   };
+}
+
+/** The known-device pass lasts 180 days, with the same protections as the login cookie. */
+export function getDeviceCookieOptions(req: Request): CookieOptions {
+  return { ...getSessionCookieOptions(req), maxAge: DEVICE_TTL_MS };
 }
