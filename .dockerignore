@@ -9,3 +9,5 @@ coverage
 *.bak
 *.log
 docs
+.claude
+SKILLS.md
