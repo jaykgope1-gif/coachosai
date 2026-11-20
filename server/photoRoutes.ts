@@ -29,30 +29,71 @@ function header(req: Request, name: string): string | undefined {
   return typeof value === "string" ? value.trim() : undefined;
 }
 
-async function handleUpload(req: Request, res: Response) {
-  if (!photosEnabled()) return fail(res, 404, "Photo uploads aren't switched on yet.");
+/** Photos read into memory at the same moment, at most (10 MB each). More wait their turn. */
+export const MAX_UPLOADS_AT_ONCE = 3;
+let uploadsInFlight = 0;
+
+/** A refusal sent before the photo is read: close the connection rather than receive the rest. */
+function refuseEarly(res: Response, status: number, message: string) {
+  res.set("Connection", "close");
+  fail(res, status, message);
+}
+
+/**
+ * Every check that doesn't need the photo itself, done before a single byte
+ * of it is read. Without this, anyone could make the server hold 10 MB per
+ * request in memory (even with photos switched off) and run it out of memory.
+ */
+async function checkBeforeReading(req: Request, res: Response, next: () => void) {
+  if (!photosEnabled()) return refuseEarly(res, 404, "Photo uploads aren't switched on yet.");
 
   const token = header(req, "x-client-link");
   if (!token || token.length < 8 || token.length > 64) {
-    return fail(res, 404, "This link is no longer active. Ask your coach for a new one.");
+    return refuseEarly(res, 404, "This link is no longer active. Ask your coach for a new one.");
   }
   const guessing = limitReached("publicLinkMiss", requestIp(req));
-  if (guessing) return fail(res, 429, guessing);
+  if (guessing) return refuseEarly(res, 429, guessing);
+  const declared = Number(req.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > MAX_UPLOAD_BYTES) return refuseEarly(res, 413, "Photos must be 10 MB or smaller.");
+  if (!ALLOWED_TYPES.includes(String(req.headers["content-type"] ?? "").split(";")[0].trim().toLowerCase())) {
+    return refuseEarly(res, 415, "Please upload a JPEG, PNG or WebP photo.");
+  }
   try {
     enforceLimit("publicPhotoUpload", requestIp(req), token);
   } catch (error) {
-    return fail(res, 429, error instanceof Error ? error.message : "Please try again later.");
+    return refuseEarly(res, 429, error instanceof Error ? error.message : "Please try again later.");
   }
 
   const client = await db.getClientByToken(token);
   if (!client) {
     countUse("publicLinkMiss", requestIp(req));
-    return fail(res, 404, "This link is no longer active. Ask your coach for a new one.");
+    return refuseEarly(res, 404, "This link is no longer active. Ask your coach for a new one.");
   }
   const session = verifySessionToken(readSessionToken(req));
   if (session && session.coachId !== client.coachId) {
-    return fail(res, 403, "This link is not available to this account.");
+    return refuseEarly(res, 403, "This link is not available to this account.");
   }
+
+  if (uploadsInFlight >= MAX_UPLOADS_AT_ONCE) {
+    res.set("Retry-After", "10");
+    return refuseEarly(res, 503, "Lots of photos are arriving right now. Please try again in a few seconds.");
+  }
+  uploadsInFlight += 1;
+  let released = false;
+  const release = () => {
+    if (!released) {
+      released = true;
+      uploadsInFlight -= 1;
+    }
+  };
+  res.on("finish", release);
+  res.on("close", release);
+  res.locals.photoClient = client;
+  next();
+}
+
+async function handleUpload(req: Request, res: Response) {
+  const client = res.locals.photoClient as Awaited<ReturnType<typeof db.getClientByToken>> & object;
   if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
     return fail(res, 415, "Please upload a JPEG, PNG or WebP photo.");
   }
@@ -107,7 +148,15 @@ async function handleLocalFile(req: Request, res: Response) {
 }
 
 export function registerPhotoRoutes(app: Express): void {
-  app.post("/api/photos/upload", (req, res, next) =>
+  app.post(
+    "/api/photos/upload",
+    (req, res, next) => {
+      checkBeforeReading(req, res, next).catch(error => {
+        console.error("[Photos] Upload check failed", JSON.stringify({ reason: error instanceof Error ? error.message : String(error) }));
+        if (!res.headersSent) refuseEarly(res, 500, "We couldn't save that photo. Please try again.");
+      });
+    },
+    (req, res, next) =>
     rawImage(req, res, error => {
       if (!error) return next();
       const status = (error as { status?: number }).status;
