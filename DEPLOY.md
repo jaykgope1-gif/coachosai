@@ -1,6 +1,6 @@
-# Deploying CoachOS AI (private beta)
+# Deploying CoachOS (private beta)
 
-Plain-English guide for putting CoachOS AI online for 3–5 coaches. Nothing here has been done
+Plain-English guide for putting CoachOS online for 3–5 coaches. Nothing here has been done
 for you: every account, card and click below is yours to make. Prices are rough (checked
 October 2026) and change, so confirm them on each provider's pricing page.
 

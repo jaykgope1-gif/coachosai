@@ -137,7 +137,7 @@ export default function ProgramShare({ token }: { token: string }) {
           Written for you by {program.coachName}. Questions, pain or a missed week? Message {coachFirstName} before changing anything.
         </p>
         <p className="flex items-center justify-center gap-2 text-sm text-soft">
-          <LogoMark className="h-5 w-5" /> Made with CoachOS AI
+          <LogoMark className="h-5 w-5" /> Made with CoachOS
         </p>
         <LegalLinks className="print:hidden" />
       </footer>

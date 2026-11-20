@@ -1,4 +1,4 @@
-# CoachOS AI (Beta)
+# CoachOS (Beta)
 
 An MVP for online and in-person fitness coaches: one place for programs, check-ins and client
 progress, with AI doing the first draft of the boring parts. Every AI output is a draft for the

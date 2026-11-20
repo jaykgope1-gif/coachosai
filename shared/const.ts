@@ -1,4 +1,4 @@
-// CoachOS AI uses a self-managed email + password login (explicitly requested in
+// CoachOS uses a self-managed email + password login (explicitly requested in
 // the brief), so the session cookie is application-owned rather than the
 // platform's OAuth session cookie.
 export const SESSION_COOKIE = "coachos_session";

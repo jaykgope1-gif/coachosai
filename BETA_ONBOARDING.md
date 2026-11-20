@@ -1,4 +1,4 @@
-# CoachOS AI (Beta) — tester onboarding
+# CoachOS (Beta) — tester onboarding
 
 ## First 10 minutes
 

@@ -323,7 +323,7 @@ export default function ClientCheckIn({ token }: { token: string }) {
             Log your weight and lifts instead →
           </Link>
           <p className="flex items-center justify-center gap-2">
-            <LogoMark className="h-5 w-5" /> CoachOS AI (Beta) · {coachFirstName} reads a short summary of your answers.
+            <LogoMark className="h-5 w-5" /> CoachOS (Beta) · {coachFirstName} reads a short summary of your answers.
           </p>
           <LegalLinks />
         </footer>

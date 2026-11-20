@@ -336,7 +336,7 @@ export default function ClientLog({ token }: { token: string }) {
         </Link>
       </p>
       <p className="mt-3 flex items-center justify-center gap-2 text-center text-sm text-soft">
-        <LogoMark className="h-5 w-5" /> CoachOS AI (Beta) · only you and your coach see this log.
+        <LogoMark className="h-5 w-5" /> CoachOS (Beta) · only you and your coach see this log.
       </p>
       <LegalLinks className="mt-3 pb-6" />
     </div>
