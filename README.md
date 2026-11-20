@@ -63,7 +63,7 @@ Put these in `.env` locally (never commit it) or in your host's settings in prod
 | `AI_PRICE_INPUT_PER_MILLION`, `AI_PRICE_OUTPUT_PER_MILLION` | Optional. US$ per million tokens used for the cost estimate on Admin → AI usage (defaults 0.50 and 3.00). |
 | `AI_DAILY_CALL_LIMIT` | Optional. Most model calls per day across all coaches, retries included (default 600). When reached, AI pauses until midnight; check-ins are still saved. |
 | `COACHOS_LOCKDOWN` | Kill switch, leave empty normally. `signups` refuses sign-up, "Request beta access" and the demo; `all` pauses everything except logging in and the founder's admin pages. Remove it to switch back on. |
-| `ALERT_WEBHOOK_URL` | Optional. A Slack or Discord "incoming webhook" address. Unexpected errors and a failing database health check post a short note there (at most one per kind every 15 minutes; never client details or request contents). |
+| `ALERT_WEBHOOK_URL` | Optional. A Slack or Discord "incoming webhook" address. Posts a short note (never client details, emails or request contents) for: unexpected errors and a failing database health check (at most one per kind every 15 minutes); new beta requests; an account locked by wrong passwords; spikes: 30 failed logins in 15 minutes, 10 sign-ups or 15 beta requests in an hour, an address blocked for guessing client links, 20 server errors in 10 minutes; AI usage passing 50% and 80% of the daily ceiling, and reaching it. |
 
 ### Optional
 

@@ -26,6 +26,7 @@ import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { countUse, enforceLimit, limitReached, requestIp } from "./limits";
+import { noteEvent } from "./spikes";
 import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
 import { ruleFlagReasons } from "./checkInRules";
@@ -134,7 +135,10 @@ function stopLinkGuessing(req: Parameters<typeof requestIp>[0]) {
 /** Looks something up by its private link, counting a wrong link against the caller's address. */
 async function byLink<T>(req: Parameters<typeof requestIp>[0], lookup: () => Promise<T | null | undefined>): Promise<T | null> {
   const found = await lookup();
-  if (!found) countUse("publicLinkMiss", requestIp(req));
+  if (!found) {
+    countUse("publicLinkMiss", requestIp(req));
+    if (limitReached("publicLinkMiss", requestIp(req))) noteEvent("linkGuessing");
+  }
   return found ?? null;
 }
 
@@ -288,6 +292,7 @@ export const appRouter = router({
           throw error;
         }
         countUse("signupGlobal", "all");
+        noteEvent("signup");
         ctx.res.cookie(
           SESSION_COOKIE,
           createSessionToken(coach),
@@ -317,6 +322,7 @@ export const appRouter = router({
         // as long either way and doesn't reveal which emails are coaches.
         const passwordOk = verifyPassword(input.password, coach?.passwordHash ?? unknownAccountHash());
         if (!coach || !passwordOk) {
+          noteEvent("loginFailed");
           countUse("loginAccount", email);
           if (!locked && limitReached("loginAccount", email)) {
             // No email or name in the alert: just that it's happening.
@@ -461,6 +467,7 @@ export const appRouter = router({
         });
         // No personal details in the alert: the founder reads them in the admin area.
         void sendAlert("access-request", "New beta access request. See Admin → Access requests.");
+        noteEvent("accessRequest");
         // The same answer whether the email was new or asked before.
         return { received: true } as const;
       }),

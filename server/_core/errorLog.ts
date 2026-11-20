@@ -66,6 +66,12 @@ export function sendAlert(key: string, text: string, now = Date.now()): Promise<
     .catch(error => console.warn("[Alert] Could not send:", errorMessage(error)));
 }
 
+/** Set at startup to count server errors for the "burst of errors" alert (kept here to avoid an import loop). */
+let onServerError: (() => void) | undefined;
+export function setServerErrorCounter(counter: () => void): void {
+  onServerError = counter;
+}
+
 export function resetAlertsForTests(): void {
   lastAlertAt.clear();
 }
@@ -84,6 +90,7 @@ export function logTrpcError({ error, path, type }: { error: TRPCError; path?: s
     redactForLog(stack ?? "")
   );
   void sendAlert(`${path ?? "unknown"}:${error.code}`, `${path ?? "a request"} failed (${error.code}): ${alertSafe(error.message)}`);
+  onServerError?.();
   return true;
 }
 

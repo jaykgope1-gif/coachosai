@@ -1,6 +1,7 @@
 import express, { type Express, type Request, type Response } from "express";
 import { readSessionToken, verifySessionToken } from "./_core/auth";
 import * as db from "./db";
+import { noteEvent } from "./spikes";
 import { APP_PAUSED_MSG, lockdownMode } from "./_core/lockdown";
 import { countUse, enforceLimit, limitReached, requestIp } from "./limits";
 import { MAX_UPLOAD_BYTES, PhotoRejectedError, photosEnabled } from "./photos";
@@ -69,6 +70,7 @@ async function checkBeforeReading(req: Request, res: Response, next: () => void)
   const client = await db.getClientByToken(token);
   if (!client) {
     countUse("publicLinkMiss", requestIp(req));
+    if (limitReached("publicLinkMiss", requestIp(req))) noteEvent("linkGuessing");
     return refuseEarly(res, 404, "This link is no longer active. Ask your coach for a new one.");
   }
   const session = verifySessionToken(readSessionToken(req));

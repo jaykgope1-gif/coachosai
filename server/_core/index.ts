@@ -8,7 +8,8 @@ import { serveStatic, setupVite } from "./vite";
 import { assertSessionSecret } from "./auth";
 import { coachFromRequest } from "./context";
 import { pingDb } from "../db";
-import { alertSafe, errorMessage, logTrpcError, redactForLog, sendAlert } from "./errorLog";
+import { alertSafe, errorMessage, logTrpcError, redactForLog, sendAlert, setServerErrorCounter } from "./errorLog";
+import { noteEvent } from "../spikes";
 import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
 import { parseTrustProxy } from "../limits";
@@ -18,6 +19,7 @@ import { MAX_BATCH_CALLS } from "@shared/const";
 
 async function startServer() {
   assertSessionSecret();
+  setServerErrorCounter(() => noteEvent("serverErrors"));
   if (lockdownMode() !== "off") console.warn(`[Startup] COACHOS_LOCKDOWN=${lockdownMode()}: the kill switch is ON.`);
   if (!process.env.GEMINI_API_KEY) {
     console.warn("[Startup] GEMINI_API_KEY is not set: AI program drafts and check-in summaries are switched off.");
@@ -103,6 +105,7 @@ async function startServer() {
       error instanceof Error ? redactForLog(error.stack ?? "") : ""
     );
     void sendAlert(`express:${req.path}`, `${req.method} ${req.path} failed: ${alertSafe(errorMessage(error))}`);
+    noteEvent("serverErrors");
     if (res.headersSent) return next(error);
     res.status(500).type("text/plain").send("Something went wrong. Please try again.");
   });
