@@ -6,6 +6,7 @@ import type { Connection as CoreConnection } from "mysql2";
 import { SESSION_TIME_ZONE_SQL, dbConnectionOptions } from "./_core/dbConnection";
 import {
   accessRequests,
+  activityLog,
   aiCoachUsage,
   aiUsage,
   bodyweightLogs,
@@ -292,6 +293,42 @@ export async function revokeBetaInvite(code: string): Promise<boolean> {
     .set({ revokedAt: new Date() })
     .where(and(eq(betaInvites.code, code.trim().toUpperCase()), isNull(betaInvites.revokedAt)));
   return result[0].affectedRows === 1;
+}
+
+/* ------------------------------------------------------------- activity log */
+
+export async function insertActivity(row: { coachId: number | null; event: string; ip: string | null; device: string | null; detail?: string }): Promise<void> {
+  const db = await requireDb();
+  await db.insert(activityLog).values({ ...row, detail: (row.detail ?? "").slice(0, 255) });
+}
+
+/** Newest first, with the coach's name and email when the account still exists. */
+export async function listActivity(input: { events: readonly string[] | null; limit: number }) {
+  const db = await requireDb();
+  return db
+    .select({
+      id: activityLog.id,
+      at: activityLog.at,
+      event: activityLog.event,
+      coachId: activityLog.coachId,
+      coachName: coaches.name,
+      coachEmail: coaches.email,
+      ip: activityLog.ip,
+      device: activityLog.device,
+      detail: activityLog.detail,
+    })
+    .from(activityLog)
+    .leftJoin(coaches, eq(coaches.id, activityLog.coachId))
+    .where(input.events ? inArray(activityLog.event, [...input.events]) : undefined)
+    .orderBy(desc(activityLog.at), desc(activityLog.id))
+    .limit(input.limit);
+}
+
+/** Removes entries older than the cut-off; returns how many went. */
+export async function pruneActivity(before: Date): Promise<number> {
+  const db = await requireDb();
+  const result = await db.delete(activityLog).where(lt(activityLog.at, before));
+  return result[0].affectedRows;
 }
 
 /* ------------------------------------------------------------ access requests */

@@ -27,6 +27,8 @@ import type { CheckInAnswers, ProgramDay } from "@shared/coach";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
 import { countUse, enforceLimit, limitReached, requestIp } from "./limits";
 import { noteEvent } from "./spikes";
+import { recordActivity } from "./activity";
+import { ACTIVITY_FILTERS } from "@shared/activity";
 import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
 import { ruleFlagReasons } from "./checkInRules";
@@ -293,6 +295,7 @@ export const appRouter = router({
         }
         countUse("signupGlobal", "all");
         noteEvent("signup");
+        recordActivity(ctx.req, "signup", coach.id);
         ctx.res.cookie(
           SESSION_COOKIE,
           createSessionToken(coach),
@@ -313,6 +316,7 @@ export const appRouter = router({
         // a stranger's guesses can't lock the real coach out.
         const locked = limitReached("loginAccount", email);
         if (locked && !(coach && isKnownDevice(readDeviceToken(ctx.req), coach.id))) {
+          recordActivity(ctx.req, "login_locked", coach?.id ?? null, coach ? "" : "no account with that email");
           throw new TRPCError({
             code: "TOO_MANY_REQUESTS",
             message: `${locked} You can still log in on a phone or computer you've used CoachOS on before.`,
@@ -323,6 +327,7 @@ export const appRouter = router({
         const passwordOk = verifyPassword(input.password, coach?.passwordHash ?? unknownAccountHash());
         if (!coach || !passwordOk) {
           noteEvent("loginFailed");
+          recordActivity(ctx.req, "login_failed", coach?.id ?? null, coach ? "" : "no account with that email");
           countUse("loginAccount", email);
           if (!locked && limitReached("loginAccount", email)) {
             // No email or name in the alert: just that it's happening.
@@ -337,6 +342,7 @@ export const appRouter = router({
           throw new TRPCError({ code: "FORBIDDEN", message: "This account is not available." });
         }
         await db.touchCoachLogin(coach.id);
+        recordActivity(ctx.req, "login", coach.id);
         ctx.res.cookie(
           SESSION_COOKIE,
           createSessionToken(coach),
@@ -366,6 +372,7 @@ export const appRouter = router({
     logout: publicProcedure.mutation(async ({ ctx }) => {
       const session = verifySessionToken(readSessionToken(ctx.req));
       if (session) {
+        recordActivity(ctx.req, "logout", session.coachId);
         await db.revokeSession(session.sid, new Date(session.exp)).catch(error =>
           console.error("[Auth] Could not end the session on the server:", error instanceof Error ? error.message : String(error))
         );
@@ -395,6 +402,7 @@ export const appRouter = router({
         }
         const cutoff = sessionCutoff();
         await db.endCoachSessions(ctx.coach.id, cutoff, hashPassword(input.newPassword));
+        recordActivity(ctx.req, "password_changed", ctx.coach.id);
         ctx.res.cookie(SESSION_COOKIE, createSessionToken(ctx.coach, cutoff.getTime()), getSessionCookieOptions(ctx.req));
         return { changed: true } as const;
       }),
@@ -402,6 +410,7 @@ export const appRouter = router({
     /** Signs this coach out everywhere, including this browser. */
     logoutEverywhere: protectedProcedure.mutation(async ({ ctx }) => {
       await db.endCoachSessions(ctx.coach.id, sessionCutoff());
+      recordActivity(ctx.req, "logout_everywhere", ctx.coach.id);
       ctx.res.clearCookie(SESSION_COOKIE, { ...getSessionCookieOptions(ctx.req), maxAge: -1 });
       return { loggedOut: true } as const;
     }),
@@ -422,6 +431,7 @@ export const appRouter = router({
           throw new TRPCError({ code: "UNAUTHORIZED", message: "That password is not correct." });
         }
         const result = await db.deleteCoachCompletely(ctx.coach.id);
+        recordActivity(ctx.req, "account_deleted", ctx.coach.id, `${result.clients} clients`);
         await processPhotoDeletions().catch(() => undefined);
         ctx.res.clearCookie(SESSION_COOKIE, { ...getSessionCookieOptions(ctx.req), maxAge: -1 });
         return { deleted: true, clients: result.clients } as const;
@@ -507,30 +517,42 @@ export const appRouter = router({
             expiresAt: z.string().datetime().nullable().optional(),
           })
         )
-        .mutation(({ input }) =>
-          db.createBetaInvite({
+        .mutation(async ({ ctx, input }) => {
+          const invite = await db.createBetaInvite({
             code: makeInviteCode(),
             label: input.label,
             maxUses: input.maxUses,
             expiresAt: input.expiresAt ? new Date(input.expiresAt) : null,
-          })
-        ),
+          });
+          recordActivity(ctx.req, "admin_invite_created", ctx.coach.id, `invite #${invite.id}`);
+          return invite;
+        }),
       revoke: adminProcedure
         .input(z.object({ code: z.string().min(8).max(64) }))
-        .mutation(async ({ input }) => ({ revoked: await db.revokeBetaInvite(input.code) })),
+        .mutation(async ({ ctx, input }) => {
+          const revoked = await db.revokeBetaInvite(input.code);
+          if (revoked) recordActivity(ctx.req, "admin_invite_revoked", ctx.coach.id);
+          return { revoked };
+        }),
     }),
     feedback: adminProcedure.query(() => db.listFeedback()),
+
+    /** Security log: logins, failed logins, important changes and founder actions (last 90 days). */
+    activityLog: adminProcedure
+      .input(z.object({ filter: z.enum(Object.keys(ACTIVITY_FILTERS) as [keyof typeof ACTIVITY_FILTERS, ...Array<keyof typeof ACTIVITY_FILTERS>]).default("all") }))
+      .query(({ input }) => db.listActivity({ events: ACTIVITY_FILTERS[input.filter].events, limit: 300 })),
 
     /** Coaches who asked for access on the landing page. "Invite" makes a single-use code for them. */
     accessRequests: router({
       list: adminProcedure.query(() => db.listAccessRequests()),
-      invite: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ input }) => {
+      invite: adminProcedure.input(z.object({ id: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
         const request = await db.getAccessRequest(input.id);
         if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "That request no longer exists." });
         if (request.status === "invited" && request.inviteCode) return { code: request.inviteCode, created: false };
         // Only the email that asked can use it, so a forwarded invite doesn't let a stranger in.
         const invite = await db.createBetaInvite({ code: makeInviteCode(), label: request.name.slice(0, 160), email: request.email, maxUses: 1 });
         await db.setAccessRequestStatus(request.id, "invited", invite.code);
+        recordActivity(ctx.req, "admin_request_invited", ctx.coach.id, `request #${request.id}`);
         return { code: invite.code, created: true };
       }),
       dismiss: adminProcedure
@@ -610,6 +632,7 @@ export const appRouter = router({
           }
           const result = await db.deleteCoachCompletely(target.id);
           await processPhotoDeletions().catch(() => undefined); // retried later if storage is unavailable
+          recordActivity(ctx.req, "admin_coach_deleted", ctx.coach.id, `coach #${target.id} (${result.clients} clients)`);
           console.info("[Admin] Coach account deleted", JSON.stringify({ by: ctx.coach.id, coachId: target.id, clients: result.clients }));
           return { deleted: true, clients: result.clients } as const;
         }),
@@ -624,6 +647,7 @@ export const appRouter = router({
           }
           const temporaryPassword = makeTemporaryPassword();
           await db.endCoachSessions(target.id, sessionCutoff(), hashPassword(temporaryPassword));
+          recordActivity(ctx.req, "admin_password_reset", ctx.coach.id, `coach #${target.id}`);
           console.info("[Admin] Password reset", JSON.stringify({ by: ctx.coach.id, coachId: target.id }));
           return { temporaryPassword, email: target.email };
         }),
@@ -701,6 +725,7 @@ export const appRouter = router({
           throw new TRPCError({ code: "BAD_REQUEST", message: `Type "${client.name}" exactly to confirm.` });
         }
         await db.deleteClientCompletely(ctx.coach.id, input.clientId);
+        recordActivity(ctx.req, "client_deleted", ctx.coach.id, `client #${input.clientId}`);
         await processPhotoDeletions().catch(() => undefined); // retried automatically if storage is unavailable
         return { deleted: true } as const;
       }),

@@ -17,7 +17,7 @@ coach to review.
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried; "Suggest a reply" drafts a WhatsApp reply (friendly, direct or short) to copy or open in WhatsApp (straight into the client's chat when their optional WhatsApp number is saved). |
 | Account settings | `/account` | Change password, log out of all devices, delete account. |
 | Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
-| Admin (founder) | `/admin/activity`, `/admin/requests`, `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Beta activity (each coach Active / Slowing down / Not started, this week's numbers, pricing-survey answers), access requests from the landing page ("Create invite", then send it on WhatsApp or email with one tap), invites, coach accounts (client counts, password resets, delete a test account by typing its email), AI usage, tester feedback. |
+| Admin (founder) | `/admin/activity`, `/admin/log`, `/admin/requests`, `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Beta activity (each coach Active / Slowing down / Not started, this week's numbers, pricing-survey answers), activity log (logins, failed logins, important changes and founder actions with address and device type, kept 90 days), access requests from the landing page ("Create invite", then send it on WhatsApp or email with one tap), invites, coach accounts (client counts, password resets, delete a test account by typing its email), AI usage, tester feedback. |
 | Terms / Privacy / Support | `/terms`, `/privacy`, `/support` | Draft wording for professional review. |
 
 ## Running it locally

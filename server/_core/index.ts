@@ -12,6 +12,7 @@ import { alertSafe, errorMessage, logTrpcError, redactForLog, sendAlert, setServ
 import { noteEvent } from "../spikes";
 import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
+import { startActivityPruning } from "../activity";
 import { parseTrustProxy } from "../limits";
 import { securityHeaders } from "./securityHeaders";
 import { lockdownMode } from "./lockdown";
@@ -120,6 +121,7 @@ async function startServer() {
   });
   server.listen(port, "0.0.0.0", () => console.log(`Server listening on port ${port}`));
   startPhotoDeletionRetries();
+  startActivityPruning();
 
   // Demo data is retained for recovery but is not recreated or exposed in the
   // public production environment unless explicitly enabled.

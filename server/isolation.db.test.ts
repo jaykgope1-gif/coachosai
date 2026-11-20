@@ -270,4 +270,16 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.countClients(ids.coachA, { realOnly: true })).toBe(1);
     expect(await db.countClients(ids.coachB, { realOnly: true })).toBe(1);
   });
+
+  it("activity log: lists newest first with the coach's name, filters by event, and prunes old rows", async () => {
+    await db.insertActivity({ coachId: ids.coachA, event: "login", ip: "203.0.113.1", device: "Chrome on Android" });
+    await db.insertActivity({ coachId: null, event: "login_failed", ip: "198.51.100.9", device: "Script or bot", detail: "no account with that email" });
+    const all = await db.listActivity({ events: null, limit: 50 });
+    const mine = all.find(row => row.coachId === ids.coachA && row.event === "login");
+    expect(mine).toMatchObject({ coachName: "Iso A", ip: "203.0.113.1", device: "Chrome on Android" });
+    const failed = await db.listActivity({ events: ["login_failed"], limit: 50 });
+    expect(failed.every(row => row.event === "login_failed")).toBe(true);
+    expect(await db.pruneActivity(new Date(Date.now() + 60_000))).toBeGreaterThanOrEqual(2);
+    expect(await db.listActivity({ events: null, limit: 50 })).toEqual([]);
+  });
 });

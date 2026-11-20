@@ -9,6 +9,7 @@ import { Suspense } from "react";
 const AppShell = lazyPage(() => import("./components/AppShell").then(module => ({ default: module.AppShell })));
 const Account = lazyPage(() => import("@/pages/Account"));
 const AdminActivity = lazyPage(() => import("@/pages/AdminActivity"));
+const AdminActivityLog = lazyPage(() => import("@/pages/AdminActivityLog"));
 const AdminAccessRequests = lazyPage(() => import("@/pages/AdminAccessRequests"));
 const AdminAiUsage = lazyPage(() => import("@/pages/AdminAiUsage"));
 const AdminCoaches = lazyPage(() => import("@/pages/AdminCoaches"));
@@ -134,6 +135,11 @@ function Router() {
       <Route path="/admin/activity">
         <Protected>
           <AdminActivity />
+        </Protected>
+      </Route>
+      <Route path="/admin/log">
+        <Protected>
+          <AdminActivityLog />
         </Protected>
       </Route>
       <Route path="/admin/requests">
