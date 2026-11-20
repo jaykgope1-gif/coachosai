@@ -103,6 +103,9 @@ Admin → AI usage.
 - In-memory limits for logins, sign-ups, beta access requests (5 per address per hour, plus a hidden field that quietly drops bots), feedback, public forms (check-ins: 5 per link per hour from
   any address), program pages, training logs, photo uploads, and AI bursts (30 per coach per 10
   minutes, on top of the daily allowance). Client IPs come from `X-Forwarded-For` only through `TRUST_PROXY`.
+- Link guessing and floods: after 30 wrong client or program links in an hour, an address can't look up
+  any link; one request may bundle at most 10 calls; the rate limiter keeps at most 20,000 entries per
+  kind, so a flood can't fill the server's memory.
 - Times are stored and read in UTC; `TZ` only decides what "today" is.
 - Public program links show the program, the client's first name and goal, and the coach's name —
   never coach notes.

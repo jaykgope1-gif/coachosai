@@ -22,7 +22,7 @@ import { ensureDemoCoach } from "./seed";
 import * as db from "./db";
 import type { CheckInAnswers, ProgramDay } from "@shared/coach";
 import { SUMMARY_PENDING_REASON } from "@shared/coach";
-import { enforceLimit, requestIp } from "./limits";
+import { countUse, enforceLimit, limitReached, requestIp } from "./limits";
 import { AiLimitError, reserveAiRequest, type AiKind } from "./aiBudget";
 import { summarizeSavedCheckIn } from "./checkInSummaries";
 import { ruleFlagReasons } from "./checkInRules";
@@ -117,8 +117,28 @@ async function aiAllowance(coachId: number, kind: AiKind) {
 const tokenInput = z.object({ token: z.string().min(8).max(64) });
 
 /** The client behind a logging link, refusing revoked links and other coaches' sessions. */
-async function clientForLogLink(ctx: { coach: { id: number } | null }, token: string) {
-  const client = await db.getClientByToken(token);
+/**
+ * Stops one address from guessing private links. Real clients tap the link
+ * their coach sent, so only guessing produces many wrong links; after
+ * MAX.publicLinkMiss of them the address can't look up any link for an hour.
+ * Call it before anything else in a public link procedure.
+ */
+function stopLinkGuessing(req: Parameters<typeof requestIp>[0]) {
+  const blocked = limitReached("publicLinkMiss", requestIp(req));
+  if (blocked) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: blocked });
+}
+
+/** Looks something up by its private link, counting a wrong link against the caller's address. */
+async function byLink<T>(req: Parameters<typeof requestIp>[0], lookup: () => Promise<T | null | undefined>): Promise<T | null> {
+  const found = await lookup();
+  if (!found) countUse("publicLinkMiss", requestIp(req));
+  return found ?? null;
+}
+
+const clientByLink = (req: Parameters<typeof requestIp>[0], token: string) => byLink(req, () => db.getClientByToken(token));
+
+async function clientForLogLink(ctx: { req: Parameters<typeof requestIp>[0]; coach: { id: number } | null }, token: string) {
+  const client = await clientByLink(ctx.req, token);
   if (!client) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -892,8 +912,9 @@ export const appRouter = router({
     form: publicProcedure
       .input(z.object({ token: z.string().min(8).max(64) }))
       .query(async ({ ctx, input }) => {
+        stopLinkGuessing(ctx.req);
         limited("publicForm", ctx.req, input.token);
-        const client = await db.getClientByToken(input.token);
+        const client = await clientByLink(ctx.req, input.token);
         if (!client) {
           throw new TRPCError({
             code: "NOT_FOUND",
@@ -920,11 +941,12 @@ export const appRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         // Per link, not per address: switching IP doesn't buy more submissions.
+        stopLinkGuessing(ctx.req);
         limited("publicSubmit", null, input.token);
         if (input.website) {
           throw new TRPCError({ code: "BAD_REQUEST", message: "Please complete the form normally." });
         }
-        const client = await db.getClientByToken(input.token);
+        const client = await clientByLink(ctx.req, input.token);
         if (!client) {
           throw new TRPCError({
             code: "NOT_FOUND",
@@ -970,6 +992,7 @@ export const appRouter = router({
    */
   clientLogs: router({
     view: publicProcedure.input(tokenInput).query(async ({ ctx, input }) => {
+      stopLinkGuessing(ctx.req);
       limited("publicLogRead", ctx.req, input.token);
       const client = await clientForLogLink(ctx, input.token);
       const [logs, programExercises, coachName, photoCount, progress] = await Promise.all([
@@ -1001,6 +1024,7 @@ export const appRouter = router({
     logBodyweight: publicProcedure
       .input(tokenInput.extend({ entry: z.unknown() }))
       .mutation(async ({ ctx, input }) => {
+        stopLinkGuessing(ctx.req);
         limited("publicLogWrite", ctx.req, input.token);
         const entry = parseEntry(bodyweightInputSchema, input.entry);
         const client = await clientForLogLink(ctx, input.token);
@@ -1012,6 +1036,7 @@ export const appRouter = router({
     logLift: publicProcedure
       .input(tokenInput.extend({ entry: z.unknown() }))
       .mutation(async ({ ctx, input }) => {
+        stopLinkGuessing(ctx.req);
         limited("publicLogWrite", ctx.req, input.token);
         const entry = parseEntry(liftInputSchema, input.entry);
         const client = await clientForLogLink(ctx, input.token);
@@ -1022,6 +1047,7 @@ export const appRouter = router({
     updateLift: publicProcedure
       .input(tokenInput.extend({ id: z.number().int().positive(), entry: z.unknown() }))
       .mutation(async ({ ctx, input }) => {
+        stopLinkGuessing(ctx.req);
         limited("publicLogWrite", ctx.req, input.token);
         const entry = parseEntry(liftInputSchema, input.entry);
         const client = await clientForLogLink(ctx, input.token);
@@ -1032,6 +1058,7 @@ export const appRouter = router({
     deleteEntry: publicProcedure
       .input(tokenInput.extend({ kind: z.enum(["bodyweight", "lift"]), id: z.number().int().positive() }))
       .mutation(async ({ ctx, input }) => {
+        stopLinkGuessing(ctx.req);
         limited("publicLogWrite", ctx.req, input.token);
         const client = await clientForLogLink(ctx, input.token);
         if (!(await db.deleteClientLog(client.id, input.kind, input.id))) throw entryLocked();
@@ -1109,8 +1136,9 @@ export const appRouter = router({
     get: publicProcedure
       .input(z.object({ token: z.string().min(16).max(64) }))
       .query(async ({ ctx, input }) => {
+        stopLinkGuessing(ctx.req);
         limited("publicProgram", ctx.req, input.token);
-        const program = await db.getPublicProgram(input.token);
+        const program = await byLink(ctx.req, () => db.getPublicProgram(input.token));
         if (!program) {
           throw new TRPCError({ code: "NOT_FOUND", message: "This program link is no longer active." });
         }

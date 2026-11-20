@@ -1,7 +1,7 @@
 import express, { type Express, type Request, type Response } from "express";
 import { readSessionToken, verifySessionToken } from "./_core/auth";
 import * as db from "./db";
-import { enforceLimit, requestIp } from "./limits";
+import { countUse, enforceLimit, limitReached, requestIp } from "./limits";
 import { MAX_UPLOAD_BYTES, PhotoRejectedError, photosEnabled } from "./photos";
 import { PhotoLimitError, savePhotoUpload } from "./photoService";
 import { LocalPhotoStorage, getPhotoStorage, verifyLocalPhotoLink } from "./photoStorage";
@@ -36,6 +36,8 @@ async function handleUpload(req: Request, res: Response) {
   if (!token || token.length < 8 || token.length > 64) {
     return fail(res, 404, "This link is no longer active. Ask your coach for a new one.");
   }
+  const guessing = limitReached("publicLinkMiss", requestIp(req));
+  if (guessing) return fail(res, 429, guessing);
   try {
     enforceLimit("publicPhotoUpload", requestIp(req), token);
   } catch (error) {
@@ -43,7 +45,10 @@ async function handleUpload(req: Request, res: Response) {
   }
 
   const client = await db.getClientByToken(token);
-  if (!client) return fail(res, 404, "This link is no longer active. Ask your coach for a new one.");
+  if (!client) {
+    countUse("publicLinkMiss", requestIp(req));
+    return fail(res, 404, "This link is no longer active. Ask your coach for a new one.");
+  }
   const session = verifySessionToken(readSessionToken(req));
   if (session && session.coachId !== client.coachId) {
     return fail(res, 403, "This link is not available to this account.");

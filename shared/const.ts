@@ -42,3 +42,6 @@ export const APP_VERSION = "1.0.0-beta";
 
 /** Daily AI allowance per coach (see server/aiBudget.ts). */
 export const AI_REQUESTS_PER_COACH_PER_DAY = { program: 12, summary: 60 } as const;
+
+/** Calls the app bundles into one web request; the server refuses bigger bundles. */
+export const MAX_BATCH_CALLS = 10;

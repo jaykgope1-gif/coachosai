@@ -13,6 +13,7 @@ import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
 import { parseTrustProxy } from "../limits";
 import { securityHeaders } from "./securityHeaders";
+import { MAX_BATCH_CALLS } from "@shared/const";
 
 async function startServer() {
   assertSessionSecret();
@@ -71,6 +72,9 @@ async function startServer() {
     createExpressMiddleware({
       router: appRouter,
       createContext,
+      // One web request may carry a few calls (the app sends up to MAX_BATCH_CALLS),
+      // not hundreds: otherwise one request could make hundreds of database lookups.
+      maxBatchSize: MAX_BATCH_CALLS,
       onError: logTrpcError,
     })
   );
