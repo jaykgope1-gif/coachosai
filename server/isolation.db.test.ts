@@ -204,4 +204,18 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(list.find(c => c.id === ids.coachB)?.clientCount).toBe(1);
     expect(list.every(c => !("passwordHash" in c))).toBe(true);
   });
+
+  it("beta activity counts each coach's real-client activity and reads their survey answer", async () => {
+    await db.createFeedback({ coachId: ids.coachB, page: "survey:pricing-v1", message: "How disappointed if CoachOS went away: Somewhat disappointed\nWould pay R299 a month: Maybe\nWhat would make it a yes: Payments", rating: null, device: "test" });
+    expect(await db.hasAnsweredSurvey(ids.coachB, "survey:pricing-v1")).toBe(true);
+    expect(await db.hasAnsweredSurvey(ids.coachA, "survey:pricing-v1")).toBe(false);
+    const all = await db.coachActivity();
+    const a = all.find(c => c.coachId === ids.coachA)!;
+    const b = all.find(c => c.coachId === ids.coachB)!;
+    expect(a).toMatchObject({ clients: 1, checkInsTotal: 2, checkInsLast7: 2, status: "active", survey: null });
+    expect(a.programsLast7).toBeGreaterThanOrEqual(2);
+    expect(a.aiRequestsLast7).toBe(1);
+    expect(b).toMatchObject({ clients: 1, checkInsTotal: 0, status: "not_started", survey: { disappointment: "Somewhat disappointed", wouldPay: "Maybe", whatWouldMakeItYes: "Payments" } });
+    expect(JSON.stringify(all)).not.toMatch(/Alice|Bob|passwordHash/);
+  });
 });

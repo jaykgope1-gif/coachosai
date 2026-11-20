@@ -10,12 +10,13 @@ coach to review.
 | --- | --- | --- |
 | Login / Sign up | `/login` | Email + password; sign-up needs a single-use beta invite. |
 | Dashboard | `/dashboard` | "Needs attention today" (unread flagged check-ins; early signs a client may drop off, with "Send a nudge"), then "This week's check-ins" (a reminder round: who hasn't checked in since Monday, each with a ready WhatsApp reminder), then "Your week with CoachOS" (last 7 days: check-ins handled, problems spotted early, programs built, active clients, estimated time saved), then the roster with On track / Needs attention / At risk. |
+| Pricing survey | dashboard card | 14 days after joining, coaches (not the founder) are asked once: how disappointed without CoachOS, would they pay R299 a month, what would make it a yes. Answers go to Admin → Beta activity and Feedback. |
 | Client profile | `/clients/:id` | Goals, progress chart, training logs, check-ins, notes, photos, delete client. Right after Add client: "Send their welcome" (one WhatsApp message with both private links). |
 | AI Program Builder | `/program-builder` | AI draft of a weekly program for the coach to edit, save or assign. |
 | Check-ins | `/check-ins` | AI-summarised inbox with flags; summaries can be retried; "Suggest a reply" drafts a WhatsApp reply (friendly, direct or short) to copy or open in WhatsApp (straight into the client's chat when their optional WhatsApp number is saved). |
 | Account settings | `/account` | Change password, log out of all devices, delete account. |
 | Client pages (no login) | `/check-in/:token`, `/log/:token` | Weekly check-in form; training log (+ photos when enabled). |
-| Admin (founder) | `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Invites, coach accounts (client counts, password resets, delete a test account by typing its email), AI usage, tester feedback. |
+| Admin (founder) | `/admin/activity`, `/admin/invites`, `/admin/coaches`, `/admin/ai-usage`, `/admin/feedback` | Beta activity (each coach Active / Slowing down / Not started, this week's numbers, pricing-survey answers), invites, coach accounts (client counts, password resets, delete a test account by typing its email), AI usage, tester feedback. |
 | Terms / Privacy / Support | `/terms`, `/privacy`, `/support` | Draft wording for professional review. |
 
 ## Running it locally

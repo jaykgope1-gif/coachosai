@@ -44,6 +44,7 @@ import type {
 } from "@shared/coach";
 import { isSummaryPending } from "@shared/coach";
 import { EMPTY_WEEK, type WeeklyValue } from "@shared/weeklyValue";
+import { PRICING_SURVEY_PAGE, activityStatus, parseSurveyMessage, type CoachActivity, type PricingSurveyAnswer } from "@shared/beta";
 import { AI_REQUESTS_PER_COACH_PER_DAY } from "@shared/const";
 import { sameAnswers } from "./checkInRules";
 import { dropOffSignals } from "./dropOff";
@@ -1400,5 +1401,94 @@ export async function getClientProgress(clientId: number): Promise<ClientProgres
     lifts: lifts.map(lift => ({ ...lift, weightKg: Number(lift.weightKg) })),
     firstWeight: weight(first[0]),
     latestWeight: weight(latest[0]),
+  });
+}
+
+/* -------------------------------------------------------------- beta activity */
+
+/** Has this coach already answered this survey (a feedback row with that page)? */
+export async function hasAnsweredSurvey(coachId: number, page: string): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db
+    .select({ id: feedback.id })
+    .from(feedback)
+    .where(and(eq(feedback.coachId, coachId), eq(feedback.page, page)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * Founder view: each coach's activity over the last 7 days from their real
+ * clients only, with an Active / Slowing down / Not started status and their
+ * pricing-survey answer. Counts only: no client names or check-in content.
+ */
+export async function coachActivity(now = new Date()): Promise<CoachActivity[]> {
+  const db = await requireDb();
+  const since = new Date(now.getTime() - 7 * DAY_MS);
+  const sinceDay = shiftIsoDays(todayIso(now), -6);
+  const realClient = and(eq(checkIns.clientId, clients.id), eq(clients.isSample, false));
+  const [coachRows, clientCounts, checkInsAll, checkInsWeek, programsWeek, aiWeek, surveys] = await Promise.all([
+    db
+      .select({ id: coaches.id, name: coaches.name, email: coaches.email, createdAt: coaches.createdAt, lastSignedIn: coaches.lastSignedIn })
+      .from(coaches)
+      .where(eq(coaches.isDemo, false)),
+    db
+      .select({ coachId: clients.coachId, value: sql<number>`count(*)` })
+      .from(clients)
+      .where(eq(clients.isSample, false))
+      .groupBy(clients.coachId),
+    db
+      .select({ coachId: clients.coachId, value: sql<number>`count(*)` })
+      .from(checkIns)
+      .innerJoin(clients, realClient)
+      .groupBy(clients.coachId),
+    db
+      .select({ coachId: clients.coachId, value: sql<number>`count(*)` })
+      .from(checkIns)
+      .innerJoin(clients, realClient)
+      .where(gte(checkIns.submittedAt, since))
+      .groupBy(clients.coachId),
+    db
+      .select({ coachId: clients.coachId, value: sql<number>`count(*)` })
+      .from(programs)
+      .innerJoin(clients, and(eq(programs.clientId, clients.id), eq(clients.isSample, false)))
+      .where(gte(programs.createdAt, since))
+      .groupBy(clients.coachId),
+    db
+      .select({ coachId: aiCoachUsage.coachId, value: sql<number>`coalesce(sum(${aiCoachUsage.requests}), 0)` })
+      .from(aiCoachUsage)
+      .where(gte(aiCoachUsage.day, sinceDay))
+      .groupBy(aiCoachUsage.coachId),
+    db
+      .select({ coachId: feedback.coachId, message: feedback.message, createdAt: feedback.createdAt })
+      .from(feedback)
+      .where(eq(feedback.page, PRICING_SURVEY_PAGE))
+      .orderBy(desc(feedback.createdAt)),
+  ]);
+  const count = (rows: { coachId: number; value: unknown }[]) => new Map(rows.map(row => [row.coachId, Number(row.value)]));
+  const [clientsBy, allBy, weekBy, programsBy, aiBy] = [clientCounts, checkInsAll, checkInsWeek, programsWeek, aiWeek].map(count);
+  const surveyBy = new Map<number, PricingSurveyAnswer | null>();
+  for (const row of surveys) if (!surveyBy.has(row.coachId)) surveyBy.set(row.coachId, parseSurveyMessage(row.message));
+
+  return coachRows.map(coach => {
+    const totals = {
+      clients: clientsBy.get(coach.id) ?? 0,
+      checkInsTotal: allBy.get(coach.id) ?? 0,
+      checkInsLast7: weekBy.get(coach.id) ?? 0,
+      programsLast7: programsBy.get(coach.id) ?? 0,
+    };
+    const { status, reason } = activityStatus({ lastSignedIn: new Date(coach.lastSignedIn), ...totals }, now);
+    return {
+      coachId: coach.id,
+      name: coach.name,
+      email: coach.email,
+      joinedAt: new Date(coach.createdAt).toISOString(),
+      lastSignedIn: new Date(coach.lastSignedIn).toISOString(),
+      ...totals,
+      aiRequestsLast7: aiBy.get(coach.id) ?? 0,
+      status,
+      statusReason: reason,
+      survey: surveyBy.get(coach.id) ?? null,
+    };
   });
 }

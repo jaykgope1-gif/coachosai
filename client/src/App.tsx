@@ -8,6 +8,7 @@ import { Suspense } from "react";
 // not the coach's dashboard, charts and admin screens.
 const AppShell = lazyPage(() => import("./components/AppShell").then(module => ({ default: module.AppShell })));
 const Account = lazyPage(() => import("@/pages/Account"));
+const AdminActivity = lazyPage(() => import("@/pages/AdminActivity"));
 const AdminAiUsage = lazyPage(() => import("@/pages/AdminAiUsage"));
 const AdminCoaches = lazyPage(() => import("@/pages/AdminCoaches"));
 const AdminFeedback = lazyPage(() => import("@/pages/AdminFeedback"));
@@ -124,6 +125,11 @@ function Router() {
       <Route path="/account">
         <Protected>
           <Account />
+        </Protected>
+      </Route>
+      <Route path="/admin/activity">
+        <Protected>
+          <AdminActivity />
         </Protected>
       </Route>
       <Route path="/admin/ai-usage">

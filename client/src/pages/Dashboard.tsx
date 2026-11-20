@@ -2,6 +2,7 @@ import { StatusPill } from "@/components/coach/StatusPill";
 import { useCoach } from "@/hooks/useCoach";
 import { EmptyState } from "@/components/EmptyState";
 import { NudgeComposer } from "@/components/coach/NudgeComposer";
+import { PricingSurveyCard } from "@/components/coach/PricingSurveyCard";
 import { ReminderRound } from "@/components/coach/ReminderRound";
 import { WeeklyValueCard } from "@/components/coach/WeeklyValueCard";
 import { WhatsAppField } from "@/components/coach/WhatsAppField";
@@ -310,6 +311,8 @@ export default function Dashboard() {
       </header>
 
       <NeedsAttentionToday clients={clients} />
+
+      <PricingSurveyCard />
 
       <ReminderRound clients={clients} />
 
