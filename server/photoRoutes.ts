@@ -1,6 +1,7 @@
 import express, { type Express, type Request, type Response } from "express";
 import { readSessionToken, verifySessionToken } from "./_core/auth";
 import * as db from "./db";
+import { APP_PAUSED_MSG, lockdownMode } from "./_core/lockdown";
 import { countUse, enforceLimit, limitReached, requestIp } from "./limits";
 import { MAX_UPLOAD_BYTES, PhotoRejectedError, photosEnabled } from "./photos";
 import { PhotoLimitError, savePhotoUpload } from "./photoService";
@@ -45,6 +46,7 @@ function refuseEarly(res: Response, status: number, message: string) {
  * request in memory (even with photos switched off) and run it out of memory.
  */
 async function checkBeforeReading(req: Request, res: Response, next: () => void) {
+  if (lockdownMode() === "all") return refuseEarly(res, 503, APP_PAUSED_MSG);
   if (!photosEnabled()) return refuseEarly(res, 404, "Photo uploads aren't switched on yet.");
 
   const token = header(req, "x-client-link");

@@ -13,10 +13,12 @@ import { registerPhotoRoutes } from "../photoRoutes";
 import { startPhotoDeletionRetries } from "../photoService";
 import { parseTrustProxy } from "../limits";
 import { securityHeaders } from "./securityHeaders";
+import { lockdownMode } from "./lockdown";
 import { MAX_BATCH_CALLS } from "@shared/const";
 
 async function startServer() {
   assertSessionSecret();
+  if (lockdownMode() !== "off") console.warn(`[Startup] COACHOS_LOCKDOWN=${lockdownMode()}: the kill switch is ON.`);
   if (!process.env.GEMINI_API_KEY) {
     console.warn("[Startup] GEMINI_API_KEY is not set: AI program drafts and check-in summaries are switched off.");
   }

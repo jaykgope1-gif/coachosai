@@ -4,6 +4,7 @@ import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import { requestIp } from "../limits";
 import { friendlyValidationMessage } from "./validation";
+import { lockdownRefusal } from "./lockdown";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -28,7 +29,15 @@ const t = initTRPC.context<TrpcContext>().create({
 });
 
 export const router = t.router;
-export const publicProcedure = t.procedure;
+
+/** The kill switch (COACHOS_LOCKDOWN, see lockdown.ts) runs before every call. */
+const respectLockdown = t.middleware(opts => {
+  const refusal = lockdownRefusal(opts.path, Boolean(opts.ctx.coach?.isAdmin));
+  if (refusal) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: refusal });
+  return opts.next();
+});
+
+export const publicProcedure = t.procedure.use(respectLockdown);
 
 /** Said when a logged-in coach can't be checked because the database is unreachable. */
 export const SESSION_UNAVAILABLE_MSG =
@@ -51,7 +60,7 @@ const requireCoach = t.middleware(async opts => {
 });
 
 /** Every roster, program, note and inbox procedure is coach-scoped. */
-export const protectedProcedure = t.procedure.use(requireCoach);
+export const protectedProcedure = publicProcedure.use(requireCoach);
 
 /** Admin data is protected on the server; hiding a navigation link is not enough. */
 export const adminProcedure = protectedProcedure.use(async opts => {
