@@ -217,21 +217,33 @@ export async function touchCoachLogin(id: number): Promise<void> {
 
 /* ------------------------------------------------------------- beta invites */
 
-export async function consumeBetaInvite(code: string): Promise<BetaInviteRow | undefined> {
+/** The conditions that make an invite usable now, by this email. */
+function usableInvite(normalizedCode: string, email: string, now: Date) {
+  return and(
+    eq(betaInvites.code, normalizedCode),
+    lt(betaInvites.uses, betaInvites.maxUses),
+    isNull(betaInvites.revokedAt),
+    or(isNull(betaInvites.expiresAt), gt(betaInvites.expiresAt, now)),
+    or(isNull(betaInvites.email), eq(betaInvites.email, email.trim().toLowerCase()))
+  );
+}
+
+/** Whether this invite could be used by this email right now (without using it). */
+export async function isInviteUsable(code: string, email: string): Promise<boolean> {
+  const db = await requireDb();
+  const rows = await db.select({ id: betaInvites.id }).from(betaInvites).where(usableInvite(code.trim().toUpperCase(), email, new Date())).limit(1);
+  return rows.length === 1;
+}
+
+/** Uses one go of an invite, if it's usable by this email: one database statement, so two people can't both use the last go. */
+export async function consumeBetaInvite(code: string, email: string): Promise<BetaInviteRow | undefined> {
   const db = await requireDb();
   const normalized = code.trim().toUpperCase();
   const now = new Date();
   const result = await db
     .update(betaInvites)
     .set({ uses: sql`${betaInvites.uses} + 1`, lastUsedAt: now })
-    .where(
-      and(
-        eq(betaInvites.code, normalized),
-        lt(betaInvites.uses, betaInvites.maxUses),
-        isNull(betaInvites.revokedAt),
-        or(isNull(betaInvites.expiresAt), gt(betaInvites.expiresAt, now))
-      )
-    );
+    .where(usableInvite(normalized, email, now));
   if (result[0].affectedRows !== 1) return undefined;
   const rows = await db.select().from(betaInvites).where(eq(betaInvites.code, normalized)).limit(1);
   return rows[0];
@@ -249,6 +261,8 @@ export async function releaseBetaInvite(code: string): Promise<void> {
 export async function createBetaInvite(input: {
   code: string;
   label: string;
+  /** Only this email may use the invite (invites made from a beta request). */
+  email?: string | null;
   maxUses?: number;
   expiresAt?: Date | null;
 }): Promise<BetaInviteRow> {
@@ -257,6 +271,7 @@ export async function createBetaInvite(input: {
   await db.insert(betaInvites).values({
     code,
     label: input.label.trim(),
+    email: input.email ? input.email.trim().toLowerCase() : null,
     maxUses: input.maxUses ?? 1,
     expiresAt: input.expiresAt ?? null,
   });

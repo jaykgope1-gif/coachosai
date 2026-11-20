@@ -18,6 +18,7 @@ export type LimitKind =
   | "publicProgram"
   | "accessRequest"
   | "publicLinkMiss"
+  | "signupGlobal"
   | "aiBurst";
 
 type Bucket = { count: number; resetAt: number };
@@ -36,6 +37,7 @@ const WINDOW_MS: Record<LimitKind, number> = {
   publicProgram: 60 * 60 * 1000,
   accessRequest: 60 * 60 * 1000,
   publicLinkMiss: 60 * 60 * 1000,
+  signupGlobal: 60 * 60 * 1000,
   aiBurst: 10 * 60 * 1000,
 };
 
@@ -54,6 +56,8 @@ const MAX: Record<LimitKind, number> = {
   accessRequest: 5,
   /** Wrong client/program links from one address: real clients tap real links, so this only stops guessing. */
   publicLinkMiss: 30,
+  /** New accounts an hour across everyone: invites are the real cap, this stops a leaked batch of invites being used all at once. */
+  signupGlobal: 20,
   /** On top of the daily AI allowance: stops a stuck button or script burning it in seconds. */
   aiBurst: 30,
 };
@@ -175,6 +179,7 @@ export const limitDescription = {
   feedback: `${MAX.feedback} feedback messages per coach per hour`,
   publicProgram: `${MAX.publicProgram} program page loads per link/IP per hour`,
   accessRequest: `${MAX.accessRequest} beta access requests per IP per hour`,
+  signupGlobal: `${MAX.signupGlobal} new accounts an hour across the whole app`,
   publicLinkMiss: `${MAX.publicLinkMiss} wrong client or program links per IP per hour, then no more link lookups from it`,
   aiBurst: `${MAX.aiBurst} AI requests per coach per 10 minutes (plus the daily allowance)`,
 } as const;

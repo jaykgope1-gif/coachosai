@@ -9,6 +9,7 @@ vi.mock("./db", async importOriginal => ({
   deleteCoachCompletely: vi.fn(),
   getCoachByEmail: vi.fn(),
   consumeBetaInvite: vi.fn(),
+  isInviteUsable: vi.fn(async () => true),
   releaseBetaInvite: vi.fn(),
   createCoach: vi.fn(),
   listPhotosAwaitingDeletion: vi.fn(),

@@ -231,6 +231,9 @@ function makeTemporaryPassword(): string {
   return Array.from(bytes, byte => alphabet[byte % alphabet.length]).join("");
 }
 
+const INVITE_REFUSED_MSG =
+  "This invite code isn't valid for this email. It may be used up, revoked or expired, or meant for a different email address.";
+
 function makeInviteCode(): string {
   return `COACHOS-${randomBytes(16).toString("hex").toUpperCase()}`;
 }
@@ -256,21 +259,19 @@ export const appRouter = router({
       )
       .mutation(async ({ ctx, input }) => {
         limited("signup", ctx.req);
-        // Check the email first so an existing account never uses up an invite.
-        const existing = await db.getCoachByEmail(input.email);
-        if (existing) {
-          throw new TRPCError({
-            code: "CONFLICT",
-            message: "An account already exists for that email. Log in instead.",
-          });
+        const full = limitReached("signupGlobal", "all");
+        if (full) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Lots of people are signing up right now. Please try again in a little while." });
+        // The invite is checked first, with one message for every way it can be
+        // wrong, so sign-up can't be used to find out which emails have accounts.
+        if (!(await db.isInviteUsable(input.inviteCode, input.email))) {
+          throw new TRPCError({ code: "FORBIDDEN", message: INVITE_REFUSED_MSG });
         }
-        const invite = await db.consumeBetaInvite(input.inviteCode);
-        if (!invite) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "This invite code is invalid, expired, revoked, or already used.",
-          });
+        // Then the email, so an existing account never uses up an invite.
+        if (await db.getCoachByEmail(input.email)) {
+          throw new TRPCError({ code: "CONFLICT", message: "An account already exists for that email. Log in instead." });
         }
+        const invite = await db.consumeBetaInvite(input.inviteCode, input.email);
+        if (!invite) throw new TRPCError({ code: "FORBIDDEN", message: INVITE_REFUSED_MSG });
         let coach;
         try {
           coach = await db.createCoach({
@@ -286,6 +287,7 @@ export const appRouter = router({
           }
           throw error;
         }
+        countUse("signupGlobal", "all");
         ctx.res.cookie(
           SESSION_COOKIE,
           createSessionToken(coach),
@@ -519,7 +521,8 @@ export const appRouter = router({
         const request = await db.getAccessRequest(input.id);
         if (!request) throw new TRPCError({ code: "NOT_FOUND", message: "That request no longer exists." });
         if (request.status === "invited" && request.inviteCode) return { code: request.inviteCode, created: false };
-        const invite = await db.createBetaInvite({ code: makeInviteCode(), label: request.name.slice(0, 160), maxUses: 1 });
+        // Only the email that asked can use it, so a forwarded invite doesn't let a stranger in.
+        const invite = await db.createBetaInvite({ code: makeInviteCode(), label: request.name.slice(0, 160), email: request.email, maxUses: 1 });
         await db.setAccessRequestStatus(request.id, "invited", invite.code);
         return { code: invite.code, created: true };
       }),

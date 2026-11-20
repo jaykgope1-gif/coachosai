@@ -77,6 +77,8 @@ export const betaInvites = mysqlTable("betaInvites", {
   id: int("id").autoincrement().primaryKey(),
   code: varchar("code", { length: 64 }).notNull().unique(),
   label: varchar("label", { length: 160 }).notNull(),
+  /** Set for invites made from a beta request: only this email can use it. Null = anyone holding the code. */
+  email: varchar("email", { length: 320 }),
   maxUses: int("maxUses").notNull().default(1),
   uses: int("uses").notNull().default(0),
   expiresAt: timestamp("expiresAt"),

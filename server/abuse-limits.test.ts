@@ -5,6 +5,7 @@ process.env.APP_SESSION_SECRET = "test-session-secret-that-is-at-least-64-charac
 vi.mock("./db", async importOriginal => ({
   ...(await importOriginal<typeof import("./db")>()),
   getCoachByEmail: vi.fn(),
+  isInviteUsable: vi.fn(async () => true),
   createFeedback: vi.fn(async () => 1),
   getPublicProgram: vi.fn(),
   getCheckInById: vi.fn(),

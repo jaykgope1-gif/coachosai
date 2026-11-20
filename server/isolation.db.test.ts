@@ -247,4 +247,22 @@ describe.skipIf(!url)("data isolation on a real database", () => {
     expect(await db.deleteAccessRequest(other.id)).toBe(true);
     expect(await db.deleteAccessRequest(other.id)).toBe(false);
   });
+
+  it("an invite locked to an email works only for that email; unlocked invites work for anyone, once", async () => {
+    const stamp = Date.now().toString(36).toUpperCase();
+    const locked = await db.createBetaInvite({ code: `COACHOS-LOCK${stamp}`, label: "Locked", email: "Naledi@Example.test", maxUses: 1 });
+    expect(locked.email).toBe("naledi@example.test");
+    expect(await db.isInviteUsable(locked.code, "stranger@example.test")).toBe(false);
+    expect(await db.consumeBetaInvite(locked.code, "stranger@example.test")).toBeUndefined();
+    expect(await db.isInviteUsable(locked.code, "NALEDI@example.test")).toBe(true);
+    expect((await db.consumeBetaInvite(locked.code, "naledi@example.test"))?.uses).toBe(1);
+    expect(await db.consumeBetaInvite(locked.code, "naledi@example.test")).toBeUndefined();
+
+    const open = await db.createBetaInvite({ code: `COACHOS-OPEN${stamp}`, label: "Open", maxUses: 1 });
+    expect(open.email).toBeNull();
+    expect(await db.isInviteUsable(open.code, "anyone@example.test")).toBe(true);
+    expect((await db.consumeBetaInvite(open.code, "anyone@example.test"))?.uses).toBe(1);
+    await db.revokeBetaInvite(locked.code);
+    await db.revokeBetaInvite(open.code);
+  });
 });
